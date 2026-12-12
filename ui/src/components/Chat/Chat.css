@@ -133,8 +133,12 @@
   cursor: pointer;
 }
 
-@media (max-width: 760px) {
-  .chat-app { height: min(32rem, 60vh); }
+@media (max-width: 820px) {
+  .chat-app {
+    height: min(32rem, 60vh);
+    min-height: 18rem;
+    flex: 0 0 auto;
+  }
 }
 
 @media (max-width: 480px) {

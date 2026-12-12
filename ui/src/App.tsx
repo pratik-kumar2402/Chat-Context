@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import Chat from './components/Chat/Chat'
 import ControlPanel from './components/ControlPanel/ControlPanel'
@@ -6,6 +6,9 @@ import Footer from './components/Footer/Footer'
 import Navbar from './components/Navbar/Navbar'
 import { createGithubMcpClient, createGoogleDriveMcpClient } from './client/Client'
 import { logger } from './client/logger'
+
+type WorkspaceMode = 'chat' | 'pdf-to-markdown' | 'docx-to-markdown'
+const PdfToMarkdown = lazy(() => import('./components/PdfToMarkdown/PdfToMarkdown'))
 
 function getSavedTheme(): boolean {
   try {
@@ -36,6 +39,9 @@ function App() {
   const [isDarkMode, setIsDarkMode] = useState(getSavedTheme)
   const [isRetrieving, setIsRetrieving] = useState(false)
   const [authenticationError, setAuthenticationError] = useState(getAuthenticationCallbackError)
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('chat')
+  const [hasOpenedPdfConverter, setHasOpenedPdfConverter] = useState(false)
+  const [hasOpenedDocxConverter, setHasOpenedDocxConverter] = useState(false)
 
   useEffect(() => {
     const callbackParams = new URLSearchParams(window.location.search)
@@ -104,25 +110,70 @@ function App() {
     })
   }
 
+  const changeWorkspaceMode = (mode: WorkspaceMode) => {
+    setWorkspaceMode(mode)
+    if (mode === 'pdf-to-markdown') setHasOpenedPdfConverter(true)
+    if (mode === 'docx-to-markdown') setHasOpenedDocxConverter(true)
+  }
+
   return (
     <div className={`app-shell${isDarkMode ? ' dark-mode' : ''}`}>
-      <Navbar isDarkMode={isDarkMode} onToggleTheme={toggleTheme} />
+      <Navbar
+        isDarkMode={isDarkMode}
+        onToggleTheme={toggleTheme}
+        workspaceMode={workspaceMode}
+        onWorkspaceModeChange={changeWorkspaceMode}
+      />
 
       <main className="app-main">
         <header className="app-intro">
-          <span className="app-eyebrow">Connected knowledge workspace</span>
-          <h1>Ask better questions of your sources.</h1>
-          <p>Connect a source, retrieve context, and keep the conversation moving.</p>
+          <span className="app-eyebrow">
+            {workspaceMode === 'chat'
+              ? 'Connected knowledge workspace'
+              : workspaceMode === 'pdf-to-markdown'
+                ? 'PDF conversion workspace'
+                : 'DOCX conversion workspace'}
+          </span>
+          <h1>
+            {workspaceMode === 'chat'
+              ? 'Ask better questions of your sources.'
+              : workspaceMode === 'pdf-to-markdown'
+                ? 'Convert PDFs to Markdown.'
+                : 'Convert DOCX to Markdown.'}
+          </h1>
+          <p>
+            {workspaceMode === 'chat'
+              ? 'Connect a source, retrieve context, and keep the conversation moving.'
+              : workspaceMode === 'pdf-to-markdown'
+                ? 'Extract selectable text and recognize scanned pages with English OCR.'
+                : 'Convert Word document formatting to Markdown in your browser.'}
+          </p>
         </header>
 
-        <section className="workspace-grid" aria-label="Chat workspace">
-          <ControlPanel
-            onRetrievalChange={setIsRetrieving}
-            authenticationError={authenticationError}
-            onAuthenticationErrorClear={() => setAuthenticationError('')}
-          />
-          <Chat isRetrieving={isRetrieving} />
-        </section>
+        <div className="workspace-views">
+          <section className="workspace-grid" aria-label="Chat workspace" hidden={workspaceMode !== 'chat'}>
+            <ControlPanel
+              onRetrievalChange={setIsRetrieving}
+              authenticationError={authenticationError}
+              onAuthenticationErrorClear={() => setAuthenticationError('')}
+            />
+            <Chat isRetrieving={isRetrieving} />
+          </section>
+          <div className="pdf-workspace" hidden={workspaceMode !== 'pdf-to-markdown'}>
+            {hasOpenedPdfConverter && (
+              <Suspense fallback={<p className="pdf-loading" role="status">Loading PDF converter…</p>}>
+                <PdfToMarkdown format="pdf" />
+              </Suspense>
+            )}
+          </div>
+          <div className="pdf-workspace" hidden={workspaceMode !== 'docx-to-markdown'}>
+            {hasOpenedDocxConverter && (
+              <Suspense fallback={<p className="pdf-loading" role="status">Loading DOCX converter…</p>}>
+                <PdfToMarkdown format="docx" />
+              </Suspense>
+            )}
+          </div>
+        </div>
       </main>
 
       <Footer />

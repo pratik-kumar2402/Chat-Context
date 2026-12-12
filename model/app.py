@@ -2,7 +2,9 @@ import asyncio
 import json
 import logging
 import os
+from collections.abc import Awaitable
 from pathlib import Path
+from typing import TypeVar
 
 from dotenv import load_dotenv
 import uvicorn
@@ -35,6 +37,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [MODEL] %(message)s",
 )
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 try:
     MODEL_INSTRUCTIONS = INSTRUCTIONS_PATH.read_text(encoding="utf-8").strip()
@@ -45,6 +48,38 @@ except OSError:
 embeddings = OllamaEmbeddings(model=EMBEDDING_MODEL_NAME, base_url=OLLAMA_BASE_URL)
 vector_store = InMemoryVectorStore(embeddings)
 llm = init_chat_model(f"ollama:{MODEL_NAME}", base_url=OLLAMA_BASE_URL)
+
+
+class ClientDisconnectedError(Exception):
+    pass
+
+
+async def _wait_for_client_disconnect(request: Request) -> None:
+    while not await request.is_disconnected():
+        await asyncio.sleep(0.1)
+
+
+async def run_model_operation(request: Request, operation: Awaitable[T]) -> T:
+    operation_task = asyncio.ensure_future(operation)
+    disconnect_task = asyncio.create_task(_wait_for_client_disconnect(request))
+    try:
+        done, _ = await asyncio.wait(
+            (operation_task, disconnect_task),
+            timeout=MODEL_TIMEOUT_SECONDS,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if operation_task in done or operation_task.done():
+            return await operation_task
+        if disconnect_task in done:
+            await disconnect_task
+            logger.info("Model operation cancelled: client disconnected")
+            raise ClientDisconnectedError
+        raise asyncio.TimeoutError
+    finally:
+        for task in (operation_task, disconnect_task):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(operation_task, disconnect_task, return_exceptions=True)
 
 
 def split_text(text: str) -> list[str]:
@@ -89,12 +124,11 @@ async def ingest(request: Request) -> JSONResponse:
             Document(page_content=chunk, metadata={"repositoryFullName": repository, "filePath": file_path, "chunkIndex": index})
             for index, chunk in enumerate(chunks)
         ]
-        await asyncio.wait_for(
-            asyncio.to_thread(vector_store.add_documents, documents),
-            timeout=MODEL_TIMEOUT_SECONDS,
-        )
+        await run_model_operation(request, vector_store.aadd_documents(documents))
         logger.info("Ingestion succeeded: repository=%s file=%s chunks=%d", repository, file_path, len(documents))
         return JSONResponse({"status": "ingested", "chunks": len(documents), "filePath": file_path})
+    except ClientDisconnectedError:
+        return JSONResponse({"error": "The client disconnected before ingestion completed."}, status_code=499)
     except asyncio.TimeoutError:
         logger.error("Ingestion failed: embedding timed out")
         return JSONResponse({"error": "The embedding operation exceeded the configured time limit."}, status_code=504)
@@ -120,18 +154,17 @@ async def chat(request: Request) -> JSONResponse:
             logger.warning("Chat request rejected: query was empty or invalid")
             return JSONResponse({"error": "query must be a non-empty string."}, status_code=400)
 
-        documents = await asyncio.wait_for(
-            asyncio.to_thread(vector_store.similarity_search, query, k=4),
-            timeout=MODEL_TIMEOUT_SECONDS,
-        )
+        documents = await run_model_operation(request, vector_store.asimilarity_search(query, k=4))
         context = "\n\n".join(document.page_content for document in documents)
         messages = [
             {"role": "system", "content": MODEL_INSTRUCTIONS + "\n\nRetrieved context:\n" + (context or "No context has been retrieved yet.")},
             {"role": "user", "content": query},
         ]
-        response = await asyncio.wait_for(asyncio.to_thread(llm.invoke, messages), timeout=MODEL_TIMEOUT_SECONDS)
+        response = await run_model_operation(request, llm.ainvoke(messages))
         logger.info("Chat request succeeded: sources=%d", len(documents))
         return JSONResponse({"answer": response.content, "sources": [document.metadata for document in documents]})
+    except ClientDisconnectedError:
+        return JSONResponse({"error": "The client disconnected before the response was generated."}, status_code=499)
     except asyncio.TimeoutError:
         logger.error("Chat request failed: model timed out")
         return JSONResponse(

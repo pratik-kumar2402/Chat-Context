@@ -53,6 +53,14 @@ The integration requests read-only Drive access. Google Docs are exported as pla
 
 Select **Local**, choose one or more `.md` / `.txt` files from the file picker, and click **Retrieve**. The browser reads each selected file and sends its contents to the MCP/model services running for this application; files are not uploaded to GitHub or Google Drive. The MCP ingestion tool accepts only `.md` and `.txt` filenames. Selected contents are added to the same in-memory vector store as GitHub and Google Drive context, so they are cleared when the model service restarts.
 
+## PDF to Markdown
+
+Use the workspace selector beside the app name to switch from **Context Chat** to **PDF to Markdown**. Choose a PDF file, or drop it into the upload area. Selectable PDF text is extracted directly, and pages without selectable text use English OCR. The result is previewed in the browser and can be downloaded as a `.md` file. Files are processed in the browser; PDF OCR may download its English language data the first time it is needed.
+
+## DOCX to Markdown
+
+Select **DOCX to Markdown** in the workspace selector, then choose a `.docx` file or drop it into the upload area. Headings, emphasis, links, lists, and tables are converted to Markdown where possible. Legacy binary `.doc` files are not supported; save them as `.docx` first. The result is previewed in the browser and can be downloaded as a `.md` file.
+
 ## Client Architecture
 
 ```text

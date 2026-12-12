@@ -96,18 +96,74 @@ body {
   gap: clamp(0.75rem, 2vw, 1.375rem);
   flex: 1;
   min-height: 0;
+  width: 100%;
   align-items: stretch;
 }
 
-@media (max-width: 760px) {
+.workspace-views {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace-grid[hidden],
+.pdf-workspace[hidden] {
+  display: none;
+}
+
+.pdf-workspace {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.pdf-loading {
+  margin: auto;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 820px) {
+  .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
   .app-main {
     width: min(100% - 1.5rem, 37.5rem);
-    padding-top: 4rem;
-    overflow-y: auto;
+    padding-top: 4.75rem;
+    overflow: visible;
     flex: 1 1 auto;
   }
 
   .workspace-grid {
     flex-direction: column;
+    flex: 0 0 auto;
+  }
+
+  .workspace-views {
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-main {
+    width: calc(100% - 1.25rem);
+    padding-top: 4.5rem;
+  }
+
+  .app-intro {
+    margin-bottom: 0.75rem;
+  }
+
+  .app-intro h1 {
+    font-size: clamp(1.65rem, 8vw, 2.2rem);
+    line-height: 1.05;
+  }
+
+  .app-intro p {
+    font-size: 0.8rem;
   }
 }
