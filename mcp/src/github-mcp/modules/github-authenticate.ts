@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { addPendingGithubState, githubOAuthConfig, requireGithubCredentials } from '../common/github-oauth.js';
+import { addPendingGitHubState, githubOAuthConfig, requireGitHubCredentials } from '../common/github-oauth.js';
 
-export function getGithubAuthorizationUrl(): string {
-    const { clientId } = requireGithubCredentials();
+export function getGitHubAuthorizationUrl(): string {
+    const { clientId } = requireGitHubCredentials();
     const state = randomBytes(24).toString('hex');
-    addPendingGithubState(state);
+    addPendingGitHubState(state);
 
     const params = new URLSearchParams({
         client_id: clientId,

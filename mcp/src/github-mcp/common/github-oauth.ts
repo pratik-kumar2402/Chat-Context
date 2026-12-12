@@ -24,16 +24,16 @@ export const githubOAuthConfig = {
     scope: process.env.GITHUB_OAUTH_SCOPE ?? 'read:user user:email repo'
 };
 
-type GithubSession = {
+type GitHubSession = {
     accessToken: string | undefined;
     pendingStates: Map<string, number>;
     lastAccessedAt: number;
 };
 
-const githubSessions = new Map<string, GithubSession>();
+const githubSessions = new Map<string, GitHubSession>();
 const oauthStateLifetimeMs = 10 * 60 * 1_000;
 
-function getGithubSession(): GithubSession {
+function getGitHubSession(): GitHubSession {
     const now = Date.now();
     for (const [sessionId, session] of githubSessions) {
         if (now - session.lastAccessedAt > USER_SESSION_IDLE_TIMEOUT_MS) {
@@ -51,8 +51,8 @@ function getGithubSession(): GithubSession {
     return session;
 }
 
-export function addPendingGithubState(state: string): void {
-    const session = getGithubSession();
+export function addPendingGitHubState(state: string): void {
+    const session = getGitHubSession();
     const now = Date.now();
     for (const [pendingState, expiresAt] of session.pendingStates) {
         if (expiresAt <= now) session.pendingStates.delete(pendingState);
@@ -60,14 +60,14 @@ export function addPendingGithubState(state: string): void {
     session.pendingStates.set(state, now + oauthStateLifetimeMs);
 }
 
-export function consumePendingGithubState(state: string): boolean {
-    const session = getGithubSession();
+export function consumePendingGitHubState(state: string): boolean {
+    const session = getGitHubSession();
     const expiresAt = session.pendingStates.get(state);
     session.pendingStates.delete(state);
     return expiresAt !== undefined && expiresAt > Date.now();
 }
 
-export function requireGithubCredentials(): { clientId: string; clientSecret: string } {
+export function requireGitHubCredentials(): { clientId: string; clientSecret: string } {
     if (!githubOAuthConfig.clientId || !githubOAuthConfig.clientSecret) {
         throw new Error('GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be configured.');
     }
@@ -78,12 +78,12 @@ export function requireGithubCredentials(): { clientId: string; clientSecret: st
     };
 }
 
-export function setGithubAccessToken(token: string): void {
-    getGithubSession().accessToken = token;
+export function setGitHubAccessToken(token: string): void {
+    getGitHubSession().accessToken = token;
 }
 
-export function getGithubAccessToken(): string {
-    const accessToken = getGithubSession().accessToken;
+export function getGitHubAccessToken(): string {
+    const accessToken = getGitHubSession().accessToken;
     if (!accessToken) {
         throw new Error('GitHub is not connected. Start the OAuth flow first.');
     }
@@ -91,12 +91,12 @@ export function getGithubAccessToken(): string {
     return accessToken;
 }
 
-export function clearGithubAccessToken(): void {
-    const session = getGithubSession();
+export function clearGitHubAccessToken(): void {
+    const session = getGitHubSession();
     session.accessToken = undefined;
     session.pendingStates.clear();
 }
 
-export function getGithubClient(): Octokit {
-    return new Octokit({ auth: getGithubAccessToken() });
+export function getGitHubClient(): Octokit {
+    return new Octokit({ auth: getGitHubAccessToken() });
 }

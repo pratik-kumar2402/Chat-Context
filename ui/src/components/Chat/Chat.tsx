@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { createGithubMcpClient } from '../../client/Client'
+import { createGitHubMcpClient } from '../../client/client'
 import { logger } from '../../client/logger'
 import './Chat.css'
 
@@ -47,9 +47,9 @@ function Chat({ isRetrieving }: ChatProps) {
     setIsSending(true)
     logger.info('Chat action triggered')
 
-    let mcpClient: Awaited<ReturnType<typeof createGithubMcpClient>> | undefined
+    let mcpClient: Awaited<ReturnType<typeof createGitHubMcpClient>> | undefined
     try {
-      mcpClient = await createGithubMcpClient()
+      mcpClient = await createGitHubMcpClient()
       const result = await mcpClient.askLocalModel(trimmed)
       setMessages((previous) => [
         ...previous,

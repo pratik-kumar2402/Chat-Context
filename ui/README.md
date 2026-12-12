@@ -271,22 +271,22 @@ For all converter workspaces, selected files remain in the browser and are not u
 
 ```text
 src/client/
-  Client.ts
-  OAuthClient.ts
+  client.ts
+  oauth-client.ts
   logger.ts
   clients/
-    BaseMcpClient.ts
-    GithubMcpClient.ts
-    GoogleDriveMcpClient.ts
-    McpConfig.ts
+    base-mcp-client.ts
+    github-mcp-client.ts
+    google-drive-mcp-client.ts
+    mcp-config.ts
 ```
 
 - `BaseMcpClient` creates the MCP client and Streamable HTTP transport, connects, discovers tools, invokes tools, handles tool errors, and closes the transport.
-- `GithubMcpClient` provides GitHub repository/file/ingestion/chat helpers.
+- `GitHubMcpClient` provides GitHub repository/file/ingestion/chat helpers.
 - `GoogleDriveMcpClient` provides Drive file/ingestion helpers.
-- `Client.ts` creates source-specific clients.
-- `OAuthClient.ts` performs browser auth endpoint requests with credentials.
-- `McpConfig.ts` validates and resolves UI URLs and computes the browser MCP request timeout.
+- `client.ts` creates source-specific clients.
+- `oauth-client.ts` performs browser auth endpoint requests with credentials.
+- `mcp-config.ts` validates and resolves UI URLs and computes the browser MCP request timeout.
 
 MCP clients send `credentials: 'include'` and close their transport after each source action. Tool arguments are not logged, so file contents are not exposed through routine browser logs.
 
@@ -336,14 +336,14 @@ src/
   App.tsx                         workspace selection and OAuth callback handling
   main.tsx                        React entry point and global error logging
   client/
-    Client.ts                     MCP client factory
-    OAuthClient.ts                server-side OAuth HTTP requests
+    client.ts                     MCP client factory
+    oauth-client.ts               server-side OAuth HTTP requests
     logger.ts                     browser log levels
     clients/
-      BaseMcpClient.ts            MCP connection/tool lifecycle
-      GithubMcpClient.ts          GitHub MCP helpers
-      GoogleDriveMcpClient.ts     Google Drive MCP helpers
-      McpConfig.ts                URL and timeout configuration
+      base-mcp-client.ts          MCP connection/tool lifecycle
+      github-mcp-client.ts        GitHub MCP helpers
+      google-drive-mcp-client.ts  Google Drive MCP helpers
+      mcp-config.ts               URL and timeout configuration
   components/
     ControlPanel/                 source, OAuth, selection, and retrieval UI
     Chat/                         chat input and Markdown answer rendering

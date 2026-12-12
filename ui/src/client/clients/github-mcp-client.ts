@@ -1,7 +1,7 @@
-import { BaseMcpClient } from './BaseMcpClient'
-import { DEFAULT_MCP_URL, MCP_REQUEST_TIMEOUT_MS } from './McpConfig'
+import { BaseMcpClient } from './base-mcp-client'
+import { DEFAULT_MCP_URL, MCP_REQUEST_TIMEOUT_MS } from './mcp-config'
 
-export type GithubRepository = {
+export type GitHubRepository = {
   id: number
   name: string
   full_name: string
@@ -9,7 +9,7 @@ export type GithubRepository = {
   html_url: string
 }
 
-export type GithubAllowedFile = {
+export type GitHubAllowedFile = {
   name: string
   path: string
   sha: string
@@ -17,31 +17,31 @@ export type GithubAllowedFile = {
   type: 'file'
 }
 
-export type GithubFileContext = {
+export type GitHubFileContext = {
   name: string
   path: string
   repositoryFullName: string
   content: string
 }
 
-export class GithubMcpClient extends BaseMcpClient {
+export class GitHubMcpClient extends BaseMcpClient {
   constructor(endpoint = DEFAULT_MCP_URL) {
     super('context-chat-github', endpoint)
   }
 
   async listRepositories() {
     const result = await this.callTool('list_all_github_repositories')
-    return this.parseTextResult<GithubRepository[]>(result.content)
+    return this.parseTextResult<GitHubRepository[]>(result.content)
   }
 
   async listAllowedFiles(repositoryFullName: string) {
     const result = await this.callTool('list_allowed_github_files', { repositoryFullName })
-    return this.parseTextResult<GithubAllowedFile[]>(result.content)
+    return this.parseTextResult<GitHubAllowedFile[]>(result.content)
   }
 
   async getFileContext(repositoryFullName: string, filePath: string) {
     const result = await this.callTool('get_github_file_context', { repositoryFullName, filePath })
-    return this.parseTextResult<GithubFileContext>(result.content)
+    return this.parseTextResult<GitHubFileContext>(result.content)
   }
 
   async ingestFileContext(repositoryFullName: string, filePath: string, content: string) {

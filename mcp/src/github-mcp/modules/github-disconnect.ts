@@ -1,6 +1,6 @@
-import { clearGithubAccessToken } from '../common/github-oauth.js';
+import { clearGitHubAccessToken } from '../common/github-oauth.js';
 
-export function disconnectGithub(): string {
-    clearGithubAccessToken();
+export function disconnectGitHub(): string {
+    clearGitHubAccessToken();
     return 'GitHub disconnected successfully.';
 }

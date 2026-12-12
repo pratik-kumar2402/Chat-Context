@@ -2,11 +2,11 @@ import cors from '@fastify/cors';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { createMcpFastifyApp, type CreateMcpFastifyAppOptions } from '@modelcontextprotocol/fastify';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
-import { createGithubMcpServer } from './github-mcp/mcp.js';
-import { getGithubAuthorizationUrl } from './github-mcp/modules/github-authenticate.js';
-import { handleGithubCallback } from './github-mcp/modules/github-callback.js';
-import { disconnectGithub } from './github-mcp/modules/github-disconnect.js';
-import { getGithubProfile } from './github-mcp/modules/github-profile.js';
+import { createGitHubMcpServer } from './github-mcp/github-mcp-server.js';
+import { getGitHubAuthorizationUrl } from './github-mcp/modules/github-authenticate.js';
+import { handleGitHubCallback } from './github-mcp/modules/github-callback.js';
+import { disconnectGitHub } from './github-mcp/modules/github-disconnect.js';
+import { getGitHubProfile } from './github-mcp/modules/github-profile.js';
 import { githubOAuthConfig } from './github-mcp/common/github-oauth.js';
 import { logger } from './common/logger.js';
 import {
@@ -82,7 +82,7 @@ function getExistingRequestSession(request: FastifyRequest): string | undefined 
 
 app.post('/auth/github/start', async (request, reply) => {
     const sessionId = createRequestSession(request, reply);
-    const authorizationUrl = await runWithRequestSession(sessionId, getGithubAuthorizationUrl);
+    const authorizationUrl = await runWithRequestSession(sessionId, getGitHubAuthorizationUrl);
     return reply.send({ authorizationUrl });
 });
 
@@ -92,7 +92,7 @@ app.post('/auth/github/callback', async (request, reply) => {
         return reply.code(400).send({ error: 'The browser session expired. Start GitHub authorization again.' });
     }
     try {
-        const message = await runWithRequestSession(sessionId, () => handleGithubCallback(request.body));
+        const message = await runWithRequestSession(sessionId, () => handleGitHubCallback(request.body));
         return reply.send({ message });
     } catch (error) {
         if (error instanceof Error && error.message === 'Invalid or expired GitHub OAuth callback.') {
@@ -107,7 +107,7 @@ app.get('/auth/github/status', async (request, reply) => {
     if (!sessionId) return reply.send({ connected: false });
     const status = await runWithRequestSession(sessionId, async () => {
         try {
-            const profile = await getGithubProfile();
+            const profile = await getGitHubProfile();
             return { connected: true, login: profile.login };
         } catch (error) {
             if (error instanceof Error && error.message.includes('GitHub is not connected')) {
@@ -122,7 +122,7 @@ app.get('/auth/github/status', async (request, reply) => {
 app.post('/auth/github/disconnect', async (request, reply) => {
     const sessionId = getExistingRequestSession(request);
     if (!sessionId) return reply.send({ disconnected: false });
-    const message = await runWithRequestSession(sessionId, disconnectGithub);
+    const message = await runWithRequestSession(sessionId, disconnectGitHub);
     return reply.send({ disconnected: true, message });
 });
 
@@ -164,11 +164,11 @@ app.post('/auth/google/disconnect', async (request, reply) => {
 type McpDefinition = {
     name: string;
     aliases?: string[];
-    createServer: () => ReturnType<typeof createGithubMcpServer>;
+    createServer: () => ReturnType<typeof createGitHubMcpServer>;
 };
 
 const mcpDefinitions: McpDefinition[] = [
-    { name: 'mcp', aliases: ['github-mcp'], createServer: createGithubMcpServer }
+    { name: 'mcp', aliases: ['github-mcp'], createServer: createGitHubMcpServer }
 ];
 
 const handleMcpRequest = async (request: FastifyRequest, reply: FastifyReply) => {

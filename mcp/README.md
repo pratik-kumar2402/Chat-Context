@@ -243,7 +243,7 @@ The MCP server factory is registered in `src/index.ts` through `mcpDefinitions`:
 
 ```ts
 const mcpDefinitions = [
-    { name: 'mcp', aliases: ['github-mcp'], createServer: createGithubMcpServer }
+    { name: 'mcp', aliases: ['github-mcp'], createServer: createGitHubMcpServer }
 ];
 ```
 
@@ -266,11 +266,20 @@ src/
     logger.ts                  Development/production logging
     request-session.ts         HttpOnly session cookie and AsyncLocalStorage
   github-mcp/
-    mcp.ts                     MCP tool registration
+    github-mcp-server.ts       MCP tool registration
     common/
       github-oauth.ts          GitHub session state and Octokit client
       model-client.ts          Model service HTTP calls
-    modules/                   GitHub tools and model forwarding
+    modules/
+      ask-local-model.ts        Model chat forwarding
+      github-authenticate.ts    GitHub authorization URL
+      github-callback.ts        GitHub callback exchange
+      github-disconnect.ts      GitHub session disconnect
+      github-profile.ts         GitHub profile lookup
+      get-github-file-context.ts
+      ingest-github-file-context.ts
+      list-all-github-repositories.ts
+      list-allowed-github-files.ts
   google-drive/
     common/google-drive.ts     Google OAuth, Drive REST, and file retrieval
 ```

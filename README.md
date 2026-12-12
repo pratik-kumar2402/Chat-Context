@@ -56,6 +56,20 @@ Service-specific setup and internals are documented in:
 - [MCP README](mcp/README.md)
 - [Model README](model/README.md)
 
+## Naming conventions
+
+The project uses these conventions for new code:
+
+- directories and non-component TypeScript modules use kebab-case (`github-mcp-server.ts`, `mcp-config.ts`);
+- React component folders and component files use PascalCase (`ControlPanel/ControlPanel.tsx`);
+- TypeScript classes and type aliases use PascalCase, functions and variables use camelCase;
+- the GitHub brand uses `GitHub` in PascalCase symbols and `github` in lowercase identifiers or paths;
+- Python modules, functions, and variables use snake_case;
+- environment variables use SCREAMING_SNAKE_CASE;
+- MCP tool names use snake_case.
+
+Keep existing runtime-facing names such as MCP tool names, HTTP routes, environment variables, and provider IDs stable unless a migration is intentionally performed across every caller.
+
 ## Requirements
 
 Choose one startup method.

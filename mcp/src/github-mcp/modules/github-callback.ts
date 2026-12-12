@@ -2,18 +2,18 @@ import {
     githubOAuthConfig,
     githubQuerySchema,
     githubTokenResponseSchema,
-    consumePendingGithubState,
-    requireGithubCredentials,
-    setGithubAccessToken
+    consumePendingGitHubState,
+    requireGitHubCredentials,
+    setGitHubAccessToken
 } from '../common/github-oauth.js';
 
-export async function handleGithubCallback(query: unknown): Promise<string> {
+export async function handleGitHubCallback(query: unknown): Promise<string> {
     const parsedQuery = githubQuerySchema.parse(query);
-    if (!parsedQuery.code || !parsedQuery.state || !consumePendingGithubState(parsedQuery.state)) {
+    if (!parsedQuery.code || !parsedQuery.state || !consumePendingGitHubState(parsedQuery.state)) {
         throw new Error('Invalid or expired GitHub OAuth callback.');
     }
 
-    const { clientId, clientSecret } = requireGithubCredentials();
+    const { clientId, clientSecret } = requireGitHubCredentials();
     const response = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -30,6 +30,6 @@ export async function handleGithubCallback(query: unknown): Promise<string> {
         throw new Error(tokenResult.error_description ?? tokenResult.error ?? 'GitHub token exchange failed.');
     }
 
-    setGithubAccessToken(tokenResult.access_token);
+    setGitHubAccessToken(tokenResult.access_token);
     return 'GitHub connected successfully. You can now use the github_profile tool.';
 }

@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { getGithubClient } from '../common/github-oauth.js';
+import { getGitHubClient } from '../common/github-oauth.js';
 
 const githubFileContentSchema = z.object({
     name: z.string(),
@@ -9,20 +9,20 @@ const githubFileContentSchema = z.object({
     content: z.string()
 });
 
-export type GithubFileContext = {
+export type GitHubFileContext = {
     name: string;
     path: string;
     repositoryFullName: string;
     content: string;
 };
 
-export async function getGitHubFileContext(repositoryFullName: string, filePath: string): Promise<GithubFileContext> {
+export async function getGitHubFileContext(repositoryFullName: string, filePath: string): Promise<GitHubFileContext> {
     const [owner, repository] = repositoryFullName.split('/');
     if (!owner || !repository || repositoryFullName.split('/').length !== 2) {
         throw new Error('repositoryFullName must use the owner/repository format.');
     }
 
-    const response = await getGithubClient().rest.repos.getContent({
+    const response = await getGitHubClient().rest.repos.getContent({
         owner,
         repo: repository,
         path: filePath

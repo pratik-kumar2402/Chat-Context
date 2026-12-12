@@ -4,9 +4,9 @@ import Chat from './components/Chat/Chat'
 import ControlPanel from './components/ControlPanel/ControlPanel'
 import Footer from './components/Footer/Footer'
 import Navbar from './components/Navbar/Navbar'
-import { completeOAuthCallback } from './client/OAuthClient'
+import { completeOAuthCallback } from './client/oauth-client'
 import { logger } from './client/logger'
-import { getOAuthCallbackProvider } from './client/clients/McpConfig'
+import { getOAuthCallbackProvider } from './client/clients/mcp-config'
 
 type WorkspaceMode = 'chat' | 'pdf-to-markdown' | 'markdown-to-pdf' | 'docx-to-markdown' | 'markdown-to-docx'
 const PdfToMarkdown = lazy(() => import('./components/PdfToMarkdown/PdfToMarkdown'))

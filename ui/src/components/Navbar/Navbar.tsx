@@ -1,5 +1,5 @@
 import './Navbar.css'
-import { HOMEPAGE_URL } from '../../client/clients/McpConfig'
+import { HOMEPAGE_URL } from '../../client/clients/mcp-config'
 
 type NavbarProps = {
   isDarkMode: boolean

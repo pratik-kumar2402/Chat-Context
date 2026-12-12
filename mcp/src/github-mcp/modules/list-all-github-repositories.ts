@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { getGithubClient } from '../common/github-oauth.js';
+import { getGitHubClient } from '../common/github-oauth.js';
 
 const githubRepositorySchema = z.object({
     id: z.number(),
@@ -11,10 +11,10 @@ const githubRepositorySchema = z.object({
 
 const githubRepositoriesSchema = z.array(githubRepositorySchema);
 
-export type GithubRepository = z.infer<typeof githubRepositorySchema>;
+export type GitHubRepository = z.infer<typeof githubRepositorySchema>;
 
-export async function listAllGitHubRepositories(): Promise<GithubRepository[]> {
-    const githubClient = getGithubClient();
+export async function listAllGitHubRepositories(): Promise<GitHubRepository[]> {
+    const githubClient = getGitHubClient();
     const response = await githubClient.paginate(
         githubClient.rest.repos.listForAuthenticatedUser,
         { per_page: 100, sort: 'updated' }

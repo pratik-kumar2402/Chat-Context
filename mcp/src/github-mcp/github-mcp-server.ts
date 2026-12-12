@@ -1,14 +1,14 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { handleGithubCallback } from './modules/github-callback.js';
-import { disconnectGithub } from './modules/github-disconnect.js';
-import { getGithubAuthorizationUrl } from './modules/github-authenticate.js';
-import { getGithubProfile } from './modules/github-profile.js';
-import { listAllGitHubRepositories } from './modules/listAllGitHubRepositories.js';
-import { listAllowedGitHubFiles } from './modules/listAllowedGitHubFiles.js';
-import { getGitHubFileContext } from './modules/getGitHubFileContext.js';
-import { ingestGitHubFileContext } from './modules/ingestGitHubFileContext.js';
-import { askLocalModel } from './modules/askLocalModel.js';
+import { handleGitHubCallback } from './modules/github-callback.js';
+import { disconnectGitHub } from './modules/github-disconnect.js';
+import { getGitHubAuthorizationUrl } from './modules/github-authenticate.js';
+import { getGitHubProfile } from './modules/github-profile.js';
+import { listAllGitHubRepositories } from './modules/list-all-github-repositories.js';
+import { listAllowedGitHubFiles } from './modules/list-allowed-github-files.js';
+import { getGitHubFileContext } from './modules/get-github-file-context.js';
+import { ingestGitHubFileContext } from './modules/ingest-github-file-context.js';
+import { askLocalModel } from './modules/ask-local-model.js';
 import {
     disconnectGoogleDrive,
     getGoogleDriveAuthorizationUrl,
@@ -28,7 +28,7 @@ function toolFailure(action: string, error: unknown, fallback: string) {
     };
 }
 
-export const createGithubMcpServer = async () => {
+export const createGitHubMcpServer = async () => {
     const server = new McpServer({ name: 'mcp-server', version: '1.0.0' });
 
     server.registerTool(
@@ -49,7 +49,7 @@ export const createGithubMcpServer = async () => {
         { description: 'Create a GitHub OAuth authorization URL.', inputSchema: z.object({}) },
         async () => {
             try {
-                return { content: [{ type: 'text', text: `Open this URL to connect GitHub: ${getGithubAuthorizationUrl()}` }] };
+                return { content: [{ type: 'text', text: `Open this URL to connect GitHub: ${getGitHubAuthorizationUrl()}` }] };
             } catch (error) {
                 return toolFailure('GitHub authorization URL creation', error, 'Unable to create GitHub authorization URL.');
             }
@@ -64,7 +64,7 @@ export const createGithubMcpServer = async () => {
         },
         async ({ code, state }) => {
             try {
-                return { content: [{ type: 'text', text: await handleGithubCallback({ code, state }) }] };
+                return { content: [{ type: 'text', text: await handleGitHubCallback({ code, state }) }] };
             } catch (error) {
                 return toolFailure('GitHub OAuth callback', error, 'GitHub OAuth callback failed.');
             }
@@ -76,7 +76,7 @@ export const createGithubMcpServer = async () => {
         { description: 'Get the authenticated GitHub user profile.', inputSchema: z.object({}) },
         async () => {
             try {
-                return { content: [{ type: 'text', text: JSON.stringify(await getGithubProfile(), null, 2) }] };
+                return { content: [{ type: 'text', text: JSON.stringify(await getGitHubProfile(), null, 2) }] };
             } catch (error) {
                 return toolFailure('GitHub profile lookup', error, 'Unable to load the GitHub profile.');
             }
@@ -88,7 +88,7 @@ export const createGithubMcpServer = async () => {
         { description: 'Clear the current server-side GitHub access token.', inputSchema: z.object({}) },
         async () => {
             try {
-                return { content: [{ type: 'text', text: JSON.stringify(disconnectGithub()) }] };
+                return { content: [{ type: 'text', text: JSON.stringify(disconnectGitHub()) }] };
             } catch (error) {
                 return toolFailure('GitHub disconnect', error, 'Unable to disconnect GitHub.');
             }

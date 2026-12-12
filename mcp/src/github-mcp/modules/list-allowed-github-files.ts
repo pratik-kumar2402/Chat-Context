@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { getGithubClient } from '../common/github-oauth.js';
+import { getGitHubClient } from '../common/github-oauth.js';
 import type { Octokit } from 'octokit';
 
 const githubFileSchema = z.object({
@@ -20,22 +20,22 @@ const githubContentsSchema = z.array(z.union([
     })
 ]));
 
-export type GithubAllowedFile = z.infer<typeof githubFileSchema>;
+export type GitHubAllowedFile = z.infer<typeof githubFileSchema>;
 
 async function listRepositoryContents(githubClient: Octokit, owner: string, repository: string, path: string): Promise<z.infer<typeof githubContentsSchema>> {
     const response = await githubClient.rest.repos.getContent({ owner, repo: repository, path });
     return githubContentsSchema.parse(response.data);
 }
 
-export async function listAllowedGitHubFiles(repositoryFullName: string): Promise<GithubAllowedFile[]> {
+export async function listAllowedGitHubFiles(repositoryFullName: string): Promise<GitHubAllowedFile[]> {
     const [owner, repository] = repositoryFullName.split('/');
     if (!owner || !repository || repositoryFullName.split('/').length !== 2) {
         throw new Error('repositoryFullName must use the owner/repository format.');
     }
 
-    const files: GithubAllowedFile[] = [];
+    const files: GitHubAllowedFile[] = [];
     const directories = [''];
-    const githubClient = getGithubClient();
+    const githubClient = getGitHubClient();
 
     while (directories.length > 0) {
         const path = directories.pop() ?? '';

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { createGithubMcpClient, createGoogleDriveMcpClient } from '../../client/Client'
-import { disconnectOAuth, getOAuthStatus, startOAuth } from '../../client/OAuthClient'
+import { createGitHubMcpClient, createGoogleDriveMcpClient } from '../../client/client'
+import { disconnectOAuth, getOAuthStatus, startOAuth } from '../../client/oauth-client'
 import { logger } from '../../client/logger'
-import type { GithubAllowedFile, GithubRepository } from '../../client/clients/GithubMcpClient'
-import type { GoogleDriveFile } from '../../client/clients/GoogleDriveMcpClient'
-import { getOAuthCallbackProvider } from '../../client/clients/McpConfig'
+import type { GitHubAllowedFile, GitHubRepository } from '../../client/clients/github-mcp-client'
+import type { GoogleDriveFile } from '../../client/clients/google-drive-mcp-client'
+import { getOAuthCallbackProvider } from '../../client/clients/mcp-config'
 import './ControlPanel.css'
 
 type Source = 'github' | 'google-drive' | 'local'
@@ -20,15 +20,15 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
     getOAuthCallbackProvider() === 'google' ? 'google-drive' : 'github',
   )
   const [isConnecting, setIsConnecting] = useState(false)
-  const [isGithubConnected, setIsGithubConnected] = useState(false)
+  const [isGitHubConnected, setIsGitHubConnected] = useState(false)
   const [isGoogleDriveConnected, setIsGoogleDriveConnected] = useState(false)
-  const [isCheckingGithubConnection, setIsCheckingGithubConnection] = useState(true)
+  const [isCheckingGitHubConnection, setIsCheckingGitHubConnection] = useState(true)
   const [isCheckingGoogleDriveConnection, setIsCheckingGoogleDriveConnection] = useState(true)
   const [connectionError, setConnectionError] = useState('')
-  const [repositories, setRepositories] = useState<GithubRepository[]>([])
+  const [repositories, setRepositories] = useState<GitHubRepository[]>([])
   const [selectedRepository, setSelectedRepository] = useState('')
   const [selectedFile, setSelectedFile] = useState('')
-  const [allowedFiles, setAllowedFiles] = useState<GithubAllowedFile[]>([])
+  const [allowedFiles, setAllowedFiles] = useState<GitHubAllowedFile[]>([])
   const [isLoadingRepositories, setIsLoadingRepositories] = useState(false)
   const [isLoadingFiles, setIsLoadingFiles] = useState(false)
   const [driveFiles, setDriveFiles] = useState<GoogleDriveFile[]>([])
@@ -39,24 +39,24 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
   const [retrievalStatus, setRetrievalStatus] = useState('')
 
   const isConnected = source === 'github'
-    ? isGithubConnected
+    ? isGitHubConnected
     : source === 'google-drive' && isGoogleDriveConnected
   const isCheckingConnection = source === 'github'
-    ? isCheckingGithubConnection
+    ? isCheckingGitHubConnection
     : source === 'google-drive' && isCheckingGoogleDriveConnection
 
   useEffect(() => {
-    const checkGithubConnection = async () => {
+    const checkGitHubConnection = async () => {
       try {
         const status = await getOAuthStatus('github')
-        setIsGithubConnected(status.connected)
+        setIsGitHubConnected(status.connected)
         logger.info('GitHub connection check succeeded')
       } catch (error) {
-        setIsGithubConnected(false)
+        setIsGitHubConnected(false)
         logger.error('GitHub connection check failed', error)
         setConnectionError(error instanceof Error ? error.message : 'Unable to check GitHub connection.')
       } finally {
-        setIsCheckingGithubConnection(false)
+        setIsCheckingGitHubConnection(false)
       }
     }
 
@@ -73,16 +73,16 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
       }
     }
 
-    void checkGithubConnection()
+    void checkGitHubConnection()
     void checkGoogleDriveConnection()
 
     // OAuth returns to this page after the callback completes in the parent component.
-    const handleGithubConnectionChange = () => void checkGithubConnection()
+    const handleGitHubConnectionChange = () => void checkGitHubConnection()
     const handleGoogleDriveConnectionChange = () => void checkGoogleDriveConnection()
-    window.addEventListener('github-connection-changed', handleGithubConnectionChange)
+    window.addEventListener('github-connection-changed', handleGitHubConnectionChange)
     window.addEventListener('google-drive-connection-changed', handleGoogleDriveConnectionChange)
     return () => {
-      window.removeEventListener('github-connection-changed', handleGithubConnectionChange)
+      window.removeEventListener('github-connection-changed', handleGitHubConnectionChange)
       window.removeEventListener('google-drive-connection-changed', handleGoogleDriveConnectionChange)
     }
   }, [])
@@ -112,7 +112,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
     try {
       if (source === 'github') {
         await disconnectOAuth('github')
-        setIsGithubConnected(false)
+        setIsGitHubConnected(false)
         setRepositories([])
         setAllowedFiles([])
         setSelectedRepository('')
@@ -138,14 +138,14 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
 
     setIsLoadingRepositories(true)
     setConnectionError('')
-    let mcpClient: Awaited<ReturnType<typeof createGithubMcpClient>> | undefined
+    let mcpClient: Awaited<ReturnType<typeof createGitHubMcpClient>> | undefined
 
     try {
-      mcpClient = await createGithubMcpClient()
+      mcpClient = await createGitHubMcpClient()
       setRepositories(await mcpClient.listRepositories())
     } catch (error) {
       if (error instanceof Error && error.message.includes('GitHub is not connected')) {
-        setIsGithubConnected(false)
+        setIsGitHubConnected(false)
         setRepositories([])
       }
       setConnectionError(error instanceof Error ? error.message : 'Unable to load GitHub repositories.')
@@ -163,14 +163,14 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
 
     setIsLoadingFiles(true)
     setConnectionError('')
-    let mcpClient: Awaited<ReturnType<typeof createGithubMcpClient>> | undefined
+    let mcpClient: Awaited<ReturnType<typeof createGitHubMcpClient>> | undefined
 
     try {
-      mcpClient = await createGithubMcpClient()
+      mcpClient = await createGitHubMcpClient()
       setAllowedFiles(await mcpClient.listAllowedFiles(repositoryFullName))
     } catch (error) {
       if (error instanceof Error && error.message.includes('GitHub is not connected')) {
-        setIsGithubConnected(false)
+        setIsGitHubConnected(false)
         setSelectedRepository('')
         setAllowedFiles([])
       }
@@ -219,7 +219,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
 
     try {
       if (source === 'github') {
-        const mcpClient = await createGithubMcpClient()
+        const mcpClient = await createGitHubMcpClient()
         try {
           const context = await mcpClient.getFileContext(selectedRepository, selectedFile)
           await mcpClient.ingestFileContext(selectedRepository, selectedFile, context.content)
@@ -235,7 +235,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
           await mcpClient.close()
         }
       } else {
-        const mcpClient = await createGithubMcpClient()
+        const mcpClient = await createGitHubMcpClient()
         try {
           const tools = await mcpClient.listTools()
           if (!tools.some((tool) => tool.name === 'ingest_local_file_context')) {

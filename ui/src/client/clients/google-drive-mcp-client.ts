@@ -1,5 +1,5 @@
-import { BaseMcpClient } from './BaseMcpClient'
-import { DEFAULT_MCP_URL } from './McpConfig'
+import { BaseMcpClient } from './base-mcp-client'
+import { DEFAULT_MCP_URL } from './mcp-config'
 
 export type GoogleDriveFile = {
   id: string

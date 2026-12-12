@@ -1,4 +1,4 @@
-import { DEFAULT_MCP_URL } from './clients/McpConfig'
+import { DEFAULT_MCP_URL } from './clients/mcp-config'
 
 export type OAuthProvider = 'github' | 'google'
 
