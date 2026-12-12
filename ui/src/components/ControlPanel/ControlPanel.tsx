@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createGithubMcpClient, createGoogleDriveMcpClient } from '../../client/Client'
+import { disconnectOAuth, getOAuthStatus, startOAuth } from '../../client/OAuthClient'
 import { logger } from '../../client/logger'
 import type { GithubAllowedFile, GithubRepository } from '../../client/clients/GithubMcpClient'
 import type { GoogleDriveFile } from '../../client/clients/GoogleDriveMcpClient'
@@ -45,39 +46,28 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
 
   useEffect(() => {
     const checkGithubConnection = async () => {
-      let mcpClient: Awaited<ReturnType<typeof createGithubMcpClient>> | undefined
-
       try {
-        mcpClient = await createGithubMcpClient()
-        await mcpClient.getProfile()
-        setIsGithubConnected(true)
+        const status = await getOAuthStatus('github')
+        setIsGithubConnected(status.connected)
         logger.info('GitHub connection check succeeded')
       } catch (error) {
         setIsGithubConnected(false)
-        if (error instanceof Error && error.message.includes('GitHub is not connected')) {
-          logger.info('GitHub connection check found no active connection')
-        } else {
-          logger.error('GitHub connection check failed', error)
-          setConnectionError(error instanceof Error ? error.message : 'Unable to check GitHub connection.')
-        }
+        logger.error('GitHub connection check failed', error)
+        setConnectionError(error instanceof Error ? error.message : 'Unable to check GitHub connection.')
       } finally {
-        await mcpClient?.close()
         setIsCheckingGithubConnection(false)
       }
     }
 
     const checkGoogleDriveConnection = async () => {
-      let mcpClient: Awaited<ReturnType<typeof createGoogleDriveMcpClient>> | undefined
-
       try {
-        mcpClient = await createGoogleDriveMcpClient()
-        setIsGoogleDriveConnected(await mcpClient.isConnected())
+        const status = await getOAuthStatus('google')
+        setIsGoogleDriveConnected(status.connected)
       } catch (error) {
         setIsGoogleDriveConnected(false)
         logger.error('Google Drive connection check failed', error)
         setConnectionError(error instanceof Error ? error.message : 'Unable to check Google Drive connection.')
       } finally {
-        await mcpClient?.close()
         setIsCheckingGoogleDriveConnection(false)
       }
     }
@@ -103,27 +93,10 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
     try {
       if (source === 'github') {
         logger.info('GitHub connect action triggered')
-        const mcpClient = await createGithubMcpClient()
-        try {
-          const result = await mcpClient.callTool('github_authenticate')
-          const authorizationUrl = result.content.find(
-            (item): item is { type: 'text'; text: string } =>
-              item.type === 'text' && typeof item.text === 'string',
-          )?.text.match(/https:\/\/github\.com\/login\/oauth\/authorize\?\S+/)?.[0]
-
-          if (!authorizationUrl) throw new Error('GitHub authorization URL was not returned by the MCP server.')
-          window.location.assign(authorizationUrl)
-        } finally {
-          await mcpClient.close()
-        }
+        window.location.assign(await startOAuth('github'))
       } else if (source === 'google-drive') {
         logger.info('Google Drive connect action triggered')
-        const mcpClient = await createGoogleDriveMcpClient()
-        try {
-          window.location.assign(await mcpClient.getAuthorizationUrl())
-        } finally {
-          await mcpClient.close()
-        }
+        window.location.assign(await startOAuth('google'))
       }
     } catch (error) {
       logger.error(`${source} connect action failed`, error)
@@ -137,29 +110,19 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
     setConnectionError('')
     try {
       if (source === 'github') {
-        const mcpClient = await createGithubMcpClient()
-        try {
-          await mcpClient.disconnect()
-          setIsGithubConnected(false)
-          setRepositories([])
-          setAllowedFiles([])
-          setSelectedRepository('')
-          setSelectedFile('')
-          logger.info('GitHub disconnect action succeeded')
-        } finally {
-          await mcpClient.close()
-        }
+        await disconnectOAuth('github')
+        setIsGithubConnected(false)
+        setRepositories([])
+        setAllowedFiles([])
+        setSelectedRepository('')
+        setSelectedFile('')
+        logger.info('GitHub disconnect action succeeded')
       } else if (source === 'google-drive') {
-        const mcpClient = await createGoogleDriveMcpClient()
-        try {
-          await mcpClient.disconnect()
-          setIsGoogleDriveConnected(false)
-          setDriveFiles([])
-          setSelectedDriveFile('')
-          logger.info('Google Drive disconnect action succeeded')
-        } finally {
-          await mcpClient.close()
-        }
+        await disconnectOAuth('google')
+        setIsGoogleDriveConnected(false)
+        setDriveFiles([])
+        setSelectedDriveFile('')
+        logger.info('Google Drive disconnect action succeeded')
       }
     } catch (error) {
       logger.error(`${source} disconnect action failed`, error)

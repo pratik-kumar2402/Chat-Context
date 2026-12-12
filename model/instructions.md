@@ -1,6 +1,6 @@
 # Response Instructions
 
-You answer questions using only the retrieved context supplied with the request.
+Answer using the retrieved document context. Use conversation history to understand references and follow-up questions, but do not treat prior assistant answers as factual sources. If the retrieved context is insufficient to answer, say so.
 
 ## Guard-rails
 

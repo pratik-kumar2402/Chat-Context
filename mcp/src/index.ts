@@ -3,15 +3,39 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { createMcpFastifyApp, type CreateMcpFastifyAppOptions } from '@modelcontextprotocol/fastify';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { createGithubMcpServer } from './github-mcp/mcp.js';
+import { getGithubAuthorizationUrl } from './github-mcp/modules/github-authenticate.js';
+import { handleGithubCallback } from './github-mcp/modules/github-callback.js';
+import { disconnectGithub } from './github-mcp/modules/github-disconnect.js';
+import { getGithubProfile } from './github-mcp/modules/github-profile.js';
 import { githubOAuthConfig } from './github-mcp/common/github-oauth.js';
 import { logger } from './common/logger.js';
+import {
+    createRequestSessionCookie,
+    getOrCreateRequestSession,
+    runWithRequestSession
+} from './common/request-session.js';
+import {
+    disconnectGoogleDrive,
+    getGoogleDriveAuthorizationUrl,
+    handleGoogleDriveCallback,
+    isGoogleDriveConnected
+} from './google-drive/common/google-drive.js';
 
-const app = createMcpFastifyApp({ host: '0.0.0.0', allowedHosts: ['myapp.local', 'localhost'] } as CreateMcpFastifyAppOptions);
+const allowedHosts = new Set(
+    (process.env.MCP_ALLOWED_HOSTS ?? 'myapp.local,localhost,127.0.0.1')
+        .split(',')
+        .map((host) => host.trim())
+        .filter(Boolean)
+);
+allowedHosts.add(new URL(githubOAuthConfig.homepageUrl).hostname);
+
+const app = createMcpFastifyApp({ host: '0.0.0.0', allowedHosts: [...allowedHosts] } as CreateMcpFastifyAppOptions);
 const mcpCorsMethods = ['GET', 'POST', 'DELETE', 'OPTIONS'];
 const mcpCorsHeaders = ['Accept', 'Content-Type', 'Mcp-Protocol-Version', 'Mcp-Session-Id'];
 
 await app.register(cors, {
     origin: githubOAuthConfig.homepageUrl,
+    credentials: true,
     methods: mcpCorsMethods,
     allowedHeaders: mcpCorsHeaders,
     exposedHeaders: ['Mcp-Session-Id']
@@ -40,19 +64,118 @@ app.setErrorHandler((error, request, reply) => {
     });
 });
 
+function createRequestSession(request: FastifyRequest, reply: FastifyReply): string {
+    const { sessionId, isNew } = getOrCreateRequestSession(request.headers.cookie);
+    if (isNew) {
+        const secureCookie = request.protocol === 'https'
+            || process.env.NODE_ENV === 'production'
+            || process.env.SESSION_COOKIE_SECURE === 'true';
+        reply.raw.setHeader('Set-Cookie', createRequestSessionCookie(sessionId, secureCookie));
+    }
+    return sessionId;
+}
+
+function getExistingRequestSession(request: FastifyRequest): string | undefined {
+    const { sessionId, isNew } = getOrCreateRequestSession(request.headers.cookie);
+    return isNew ? undefined : sessionId;
+}
+
+app.post('/auth/github/start', async (request, reply) => {
+    const sessionId = createRequestSession(request, reply);
+    const authorizationUrl = await runWithRequestSession(sessionId, getGithubAuthorizationUrl);
+    return reply.send({ authorizationUrl });
+});
+
+app.post('/auth/github/callback', async (request, reply) => {
+    const sessionId = getExistingRequestSession(request);
+    if (!sessionId) {
+        return reply.code(400).send({ error: 'The browser session expired. Start GitHub authorization again.' });
+    }
+    try {
+        const message = await runWithRequestSession(sessionId, () => handleGithubCallback(request.body));
+        return reply.send({ message });
+    } catch (error) {
+        if (error instanceof Error && error.message === 'Invalid or expired GitHub OAuth callback.') {
+            return reply.code(400).send({ error: error.message });
+        }
+        throw error;
+    }
+});
+
+app.get('/auth/github/status', async (request, reply) => {
+    const sessionId = getExistingRequestSession(request);
+    if (!sessionId) return reply.send({ connected: false });
+    const status = await runWithRequestSession(sessionId, async () => {
+        try {
+            const profile = await getGithubProfile();
+            return { connected: true, login: profile.login };
+        } catch (error) {
+            if (error instanceof Error && error.message.includes('GitHub is not connected')) {
+                return { connected: false };
+            }
+            throw error;
+        }
+    });
+    return reply.send(status);
+});
+
+app.post('/auth/github/disconnect', async (request, reply) => {
+    const sessionId = getExistingRequestSession(request);
+    if (!sessionId) return reply.send({ disconnected: false });
+    return reply.send(await runWithRequestSession(sessionId, disconnectGithub));
+});
+
+app.post('/auth/google/start', async (request, reply) => {
+    const sessionId = createRequestSession(request, reply);
+    const authorizationUrl = await runWithRequestSession(sessionId, getGoogleDriveAuthorizationUrl);
+    return reply.send({ authorizationUrl });
+});
+
+app.post('/auth/google/callback', async (request, reply) => {
+    const sessionId = getExistingRequestSession(request);
+    if (!sessionId) {
+        return reply.code(400).send({ error: 'The browser session expired. Start Google authorization again.' });
+    }
+    try {
+        const message = await runWithRequestSession(sessionId, () => handleGoogleDriveCallback(request.body));
+        return reply.send({ message });
+    } catch (error) {
+        if (error instanceof Error && error.message === 'Invalid or expired Google OAuth callback.') {
+            return reply.code(400).send({ error: error.message });
+        }
+        throw error;
+    }
+});
+
+app.get('/auth/google/status', async (request, reply) => {
+    const sessionId = getExistingRequestSession(request);
+    if (!sessionId) return reply.send({ connected: false });
+    const connected = await runWithRequestSession(sessionId, isGoogleDriveConnected);
+    return reply.send({ connected });
+});
+
+app.post('/auth/google/disconnect', async (request, reply) => {
+    const sessionId = getExistingRequestSession(request);
+    if (!sessionId) return reply.send({ disconnected: false });
+    return reply.send(await runWithRequestSession(sessionId, disconnectGoogleDrive));
+});
+
 type McpDefinition = {
     name: string;
+    aliases?: string[];
     createServer: () => ReturnType<typeof createGithubMcpServer>;
 };
 
 const mcpDefinitions: McpDefinition[] = [
-    { name: 'github-mcp', createServer: createGithubMcpServer }
+    { name: 'mcp', aliases: ['github-mcp'], createServer: createGithubMcpServer }
 ];
 
 const handleMcpRequest = async (request: FastifyRequest, reply: FastifyReply) => {
         const { mcpName } = request.params as { mcpName: string };
         logger.info('MCP request started', { method: request.method, mcpName });
-        const definition = mcpDefinitions.find((candidate) => candidate.name === mcpName);
+        const definition = mcpDefinitions.find(
+            (candidate) => candidate.name === mcpName || candidate.aliases?.includes(mcpName)
+        );
         if (!definition) {
             logger.warn('MCP request rejected: server not found', { mcpName });
             return reply.code(404).send({ error: `MCP server '${mcpName}' was not found.` });
@@ -64,21 +187,26 @@ const handleMcpRequest = async (request: FastifyRequest, reply: FastifyReply) =>
             reply.raw.setHeader('Access-Control-Allow-Methods', mcpCorsMethods.join(', '));
             reply.raw.setHeader('Access-Control-Allow-Headers', mcpCorsHeaders.join(', '));
             reply.raw.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+            reply.raw.setHeader('Access-Control-Allow-Credentials', 'true');
             reply.raw.setHeader('Vary', 'Origin');
         }
 
-        // Each stateless HTTP request gets its own server so concurrent clients cannot share transport state.
-        const server = await definition.createServer();
-        const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-        await server.connect(transport);
+        const sessionId = createRequestSession(request, reply);
 
-        reply.raw.on('close', () => {
-            void transport.close().catch((error: unknown) => {
-                logger.warn('MCP transport cleanup failed', { mcpName, error });
+        await runWithRequestSession(sessionId, async () => {
+            // Each stateless HTTP request gets its own server so concurrent clients cannot share transport state.
+            const server = await definition.createServer();
+            const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+            await server.connect(transport);
+
+            reply.raw.on('close', () => {
+                void transport.close().catch((error: unknown) => {
+                    logger.warn('MCP transport cleanup failed', { mcpName, error });
+                });
             });
-        });
 
-        await transport.handleRequest(request.raw, reply.raw, request.body);
+            await transport.handleRequest(request.raw, reply.raw, request.body);
+        });
         logger.info('MCP request completed', { method: request.method, mcpName });
 };
 

@@ -1,4 +1,5 @@
 import { logger } from '../../common/logger.js';
+import { getRequestSessionId } from '../../common/request-session.js';
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -50,9 +51,9 @@ async function callModel(path: string, body: Record<string, unknown>): Promise<R
 }
 
 export function ingestFileContext(repositoryFullName: string, filePath: string, content: string) {
-    return callModel('/ingest', { repositoryFullName, filePath, content });
+    return callModel('/ingest', { sessionId: getRequestSessionId(), repositoryFullName, filePath, content });
 }
 
 export function askModel(query: string) {
-    return callModel('/chat', { query });
+    return callModel('/chat', { sessionId: getRequestSessionId(), query });
 }

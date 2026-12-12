@@ -8,7 +8,9 @@ export abstract class BaseMcpClient {
 
   protected constructor(clientName: string, endpoint: string) {
     this.client = new Client({ name: clientName, version: '1.0.0' })
-    this.transport = new StreamableHTTPClientTransport(new URL(endpoint))
+    this.transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+      requestInit: { credentials: 'include' },
+    })
   }
 
   async connect() {

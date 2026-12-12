@@ -23,9 +23,19 @@ GOOGLE_CLIENT_ID=your_google_oauth_client_id
 GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
 GOOGLE_CALLBACK_URL=http://localhost:5173/callback/google
 APP_ENV=dev
+SESSION_COOKIE_SECURE=false
 ```
 
-Register the GitHub callback URL exactly in the GitHub OAuth app settings. To enable Google Drive, also set the Google credentials, register its callback URL exactly, enable the Google Drive API, configure the OAuth consent screen, and add your account as a test user if the app is in testing. Google access uses the read-only `drive.readonly` scope; tokens are kept in MCP server memory.
+Register the GitHub callback URL exactly in the GitHub OAuth app settings. To enable Google Drive, also set the Google credentials, register its callback URL exactly, enable the Google Drive API, configure the OAuth consent screen, and add your account as a test user if the app is in testing. Google access uses the read-only `drive.readonly` scope.
+
+The UI starts an independent browser session for each visitor using an HttpOnly cookie. GitHub and Google OAuth states and tokens are scoped to that session, so users connect their own accounts and see only repositories/files their own accounts can access. Session data is held in memory and expires after 30 days of inactivity or when the MCP server restarts. The model service keeps a separate in-memory context index per session (30-day idle expiry) and up to 5 conversation turns per session (1-hour idle expiry); both are cleared when the model service restarts. A browser profile is one session: people sharing the same browser profile share that login and conversation.
+
+Keep the OAuth client secrets in `mcp/.env`; they are not sent to React. In production, serve the UI and MCP endpoints over HTTPS and set `SESSION_COOKIE_SECURE=true` (or `NODE_ENV=production`). Configure `GITHUB_HOMEPAGE_URL` to the exact UI origin and use that same host when opening the UI.
+Set `MCP_ALLOWED_HOSTS` to the comma-separated hostnames used to reach the MCP server (not URLs or ports). Its default permits local development; include your deployed API hostname when hosting remotely.
+
+The React UI starts and completes OAuth and manages connection status through the server's credentialed `/auth/{github|google}/{start|callback|status|disconnect}` HTTP endpoints rather than MCP tool calls. The client secret and code exchange remain server-side; React only receives the authorization URL and connection result. The MCP OAuth tools remain available for MCP clients. Deploy the UI and MCP API on the same site so the browser can send the HttpOnly session cookie.
+
+This in-memory session setup is for a single MCP and model instance. Multi-instance deployments need shared session/token storage and a shared or session-routed vector store.
 
 ## Run
 
@@ -35,13 +45,13 @@ npm install
 npm start
 ```
 
-The server listens at `http://localhost:3000`. The GitHub MCP endpoint is:
+The server listens at `http://localhost:3000`. The MCP endpoint is:
 
 ```text
-http://localhost:3000/github-mcp
+http://localhost:3000/mcp
 ```
 
-The endpoint supports Streamable HTTP `GET`, `POST`, and `DELETE` requests. CORS uses `GITHUB_HOMEPAGE_URL` as the allowed UI origin.
+The endpoint supports Streamable HTTP `GET`, `POST`, and `DELETE` requests. The previous `/github-mcp` path remains available as a compatibility alias. CORS uses `GITHUB_HOMEPAGE_URL` as the allowed UI origin.
 
 `APP_ENV=dev` logs actions, successes, and failures. Use `APP_ENV=prod` to log warnings and failures only. The server never logs OAuth tokens or model/file contents.
 

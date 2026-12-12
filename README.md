@@ -3,7 +3,7 @@
 Context Chat has three application services and uses Ollama for local model inference:
 
 - `ui`: React/Vite frontend at `http://localhost:5173`
-- `mcp`: GitHub MCP server at `http://localhost:3000/github-mcp`
+- `mcp`: MCP server at `http://localhost:3000/mcp`
 - `model`: local retrieval and Ollama model API at `http://localhost:8000`
 
 ## Startup

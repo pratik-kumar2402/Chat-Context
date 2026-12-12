@@ -1,8 +1,8 @@
 # Local Model Service
 
-This service indexes retrieved GitHub, Google Drive, and local-file text in an in-memory vector store and answers questions with Ollama.
+This service indexes retrieved GitHub, Google Drive, and local-file text in an in-memory vector store and answers questions with Ollama. Each browser session gets its own vector store and conversation history so retrieved content and chat turns are not shared across visitors. The model receives up to the latest 5 user/assistant turns; conversation history is cleared after one hour of inactivity.
 
-The vector store is not persisted: indexed documents are lost whenever the model service restarts.
+The vector stores and conversation histories are not persisted. Indexed documents expire after 30 days of inactivity and chat history expires after one hour; both are lost whenever the model service restarts.
 
 ## Setup
 

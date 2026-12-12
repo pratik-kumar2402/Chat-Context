@@ -1,6 +1,5 @@
 import { BaseMcpClient } from './BaseMcpClient'
-
-export const DEFAULT_GITHUB_MCP_URL = 'http://localhost:3000/github-mcp'
+import { DEFAULT_MCP_URL } from './McpConfig'
 
 export type GithubRepository = {
   id: number
@@ -26,23 +25,13 @@ export type GithubFileContext = {
 }
 
 export class GithubMcpClient extends BaseMcpClient {
-  constructor(endpoint = DEFAULT_GITHUB_MCP_URL) {
+  constructor(endpoint = DEFAULT_MCP_URL) {
     super('context-chat-github', endpoint)
   }
 
   async listRepositories() {
     const result = await this.callTool('list_all_github_repositories')
     return this.parseTextResult<GithubRepository[]>(result.content)
-  }
-
-  async getProfile() {
-    const result = await this.callTool('github_profile', {}, { logToolErrors: false })
-    return this.parseTextResult<{ login: string }>(result.content)
-  }
-
-  async disconnect() {
-    const result = await this.callTool('github_disconnect')
-    return this.parseTextResult<string>(result.content)
   }
 
   async listAllowedFiles(repositoryFullName: string) {

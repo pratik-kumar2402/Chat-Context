@@ -4,7 +4,7 @@ import Chat from './components/Chat/Chat'
 import ControlPanel from './components/ControlPanel/ControlPanel'
 import Footer from './components/Footer/Footer'
 import Navbar from './components/Navbar/Navbar'
-import { createGithubMcpClient, createGoogleDriveMcpClient } from './client/Client'
+import { completeOAuthCallback } from './client/OAuthClient'
 import { logger } from './client/logger'
 
 type WorkspaceMode = 'chat' | 'pdf-to-markdown' | 'docx-to-markdown'
@@ -44,58 +44,36 @@ function App() {
   const [hasOpenedDocxConverter, setHasOpenedDocxConverter] = useState(false)
 
   useEffect(() => {
+    const callbackPath = window.location.pathname
+    const isGoogleDriveCallback = callbackPath.endsWith('/callback/google')
+    const isGithubCallback = callbackPath.endsWith('/callback')
+    if (!isGoogleDriveCallback && !isGithubCallback) return
+
     const callbackParams = new URLSearchParams(window.location.search)
     const code = callbackParams.get('code')
     const state = callbackParams.get('state')
-    const isGoogleDriveCallback = window.location.pathname.endsWith('/callback/google')
-
-    if (isGoogleDriveCallback) {
-      const callbackError = callbackParams.get('error_description') ?? callbackParams.get('error')
-      window.history.replaceState({}, document.title, window.location.pathname)
-      if (callbackError || !code || !state) return
-
-      const completeGoogleDriveAuthentication = async () => {
-        let mcpClient: Awaited<ReturnType<typeof createGoogleDriveMcpClient>> | undefined
-        try {
-          logger.info('Google Drive callback handling started')
-          mcpClient = await createGoogleDriveMcpClient()
-          await mcpClient.completeAuthentication(code, state)
-          window.dispatchEvent(new Event('google-drive-connection-changed'))
-          logger.info('Google Drive callback handling succeeded')
-        } catch (error) {
-          logger.error('Google Drive callback handling failed', error)
-          setAuthenticationError(error instanceof Error ? error.message : 'Google Drive authentication callback failed.')
-        } finally {
-          await mcpClient?.close()
-        }
-      }
-
-      void completeGoogleDriveAuthentication()
-      return
-    }
-
-    if (!code || !state) return
-
     window.history.replaceState({}, document.title, window.location.pathname)
+    const provider = isGoogleDriveCallback ? 'google' : 'github'
+    const callbackError = callbackParams.get('error_description') ?? callbackParams.get('error')
+    if (callbackError || !code || !state) return
 
-    const completeGithubAuthentication = async () => {
-      let mcpClient: Awaited<ReturnType<typeof createGithubMcpClient>> | undefined
-
+    const completeAuthentication = async () => {
       try {
-        logger.info('GitHub callback handling started')
-        mcpClient = await createGithubMcpClient()
-        await mcpClient.callTool('github_callback', { code, state })
-        window.dispatchEvent(new Event('github-connection-changed'))
-        logger.info('GitHub callback handling succeeded')
+        logger.info(`${provider} OAuth callback handling started`)
+        await completeOAuthCallback(provider, code, state)
+        window.dispatchEvent(new Event(provider === 'google'
+          ? 'google-drive-connection-changed'
+          : 'github-connection-changed'))
+        logger.info(`${provider} OAuth callback handling succeeded`)
       } catch (error) {
-        logger.error('GitHub callback handling failed', error)
-        setAuthenticationError(error instanceof Error ? error.message : 'GitHub authentication callback failed.')
-      } finally {
-        await mcpClient?.close()
+        logger.error(`${provider} OAuth callback handling failed`, error)
+        setAuthenticationError(error instanceof Error
+          ? error.message
+          : `${provider === 'google' ? 'Google' : 'GitHub'} authentication callback failed.`)
       }
     }
 
-    void completeGithubAuthentication()
+    void completeAuthentication()
   }, [])
 
   const toggleTheme = () => {

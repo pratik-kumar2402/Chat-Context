@@ -1,4 +1,5 @@
 import { BaseMcpClient } from './BaseMcpClient'
+import { DEFAULT_MCP_URL } from './McpConfig'
 
 export type GoogleDriveFile = {
   id: string
@@ -16,26 +17,8 @@ export type GoogleDriveFileContext = {
 }
 
 export class GoogleDriveMcpClient extends BaseMcpClient {
-  constructor(endpoint = 'http://localhost:3000/github-mcp') {
+  constructor(endpoint = DEFAULT_MCP_URL) {
     super('context-chat-google-drive', endpoint)
-  }
-
-  async getAuthorizationUrl() {
-    const result = await this.callTool('google_drive_authenticate')
-    return this.parseTextResult<{ authorizationUrl: string }>(result.content).authorizationUrl
-  }
-
-  async completeAuthentication(code: string, state: string) {
-    await this.callTool('google_drive_callback', { code, state })
-  }
-
-  async isConnected() {
-    const result = await this.callTool('google_drive_status')
-    return this.parseTextResult<{ connected: boolean }>(result.content).connected
-  }
-
-  async disconnect() {
-    await this.callTool('google_drive_disconnect')
   }
 
   async listFiles() {

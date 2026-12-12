@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import * as z from 'zod/v4';
 import dotenv from 'dotenv';
+import { getRequestSessionId, USER_SESSION_IDLE_TIMEOUT_MS } from '../../common/request-session.js';
 
 dotenv.config();
 
@@ -14,10 +15,15 @@ export const googleDriveOAuthConfig = {
     callbackUrl: process.env.GOOGLE_CALLBACK_URL ?? `${homepageUrl}/callback/google`
 };
 
-const pendingStates = new Map<string, number>();
-let accessToken: string | undefined;
-let refreshToken: string | undefined;
-let accessTokenExpiresAt = 0;
+type GoogleDriveSession = {
+    pendingStates: Map<string, number>;
+    accessToken: string | undefined;
+    refreshToken: string | undefined;
+    accessTokenExpiresAt: number;
+    lastAccessedAt: number;
+};
+
+const sessions = new Map<string, GoogleDriveSession>();
 
 const tokenResponseSchema = z.object({
     access_token: z.string().optional(),
@@ -49,6 +55,30 @@ export type GoogleDriveFileContext = {
     content: string;
 };
 
+function getSession(): GoogleDriveSession {
+    const now = Date.now();
+    for (const [sessionId, session] of sessions) {
+        if (now - session.lastAccessedAt > USER_SESSION_IDLE_TIMEOUT_MS) {
+            sessions.delete(sessionId);
+        }
+    }
+
+    const requestSessionId = getRequestSessionId();
+    let session = sessions.get(requestSessionId);
+    if (!session) {
+        session = {
+            pendingStates: new Map(),
+            accessToken: undefined,
+            refreshToken: undefined,
+            accessTokenExpiresAt: 0,
+            lastAccessedAt: now
+        };
+        sessions.set(requestSessionId, session);
+    }
+    session.lastAccessedAt = now;
+    return session;
+}
+
 function requireGoogleCredentials(): { clientId: string; clientSecret: string } {
     if (!googleDriveOAuthConfig.clientId || !googleDriveOAuthConfig.clientSecret) {
         throw new Error('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured.');
@@ -62,13 +92,14 @@ function requireGoogleCredentials(): { clientId: string; clientSecret: string } 
 
 export function getGoogleDriveAuthorizationUrl(): string {
     const { clientId } = requireGoogleCredentials();
+    const session = getSession();
     const now = Date.now();
-    for (const [state, expiresAt] of pendingStates) {
-        if (expiresAt <= now) pendingStates.delete(state);
+    for (const [state, expiresAt] of session.pendingStates) {
+        if (expiresAt <= now) session.pendingStates.delete(state);
     }
 
     const state = randomBytes(24).toString('hex');
-    pendingStates.set(state, now + oauthStateLifetimeMs);
+    session.pendingStates.set(state, now + oauthStateLifetimeMs);
     const params = new URLSearchParams({
         client_id: clientId,
         redirect_uri: googleDriveOAuthConfig.callbackUrl,
@@ -84,8 +115,9 @@ export function getGoogleDriveAuthorizationUrl(): string {
 
 export async function handleGoogleDriveCallback(input: unknown): Promise<string> {
     const { code, state } = z.object({ code: z.string(), state: z.string() }).parse(input);
-    const expiresAt = pendingStates.get(state);
-    pendingStates.delete(state);
+    const session = getSession();
+    const expiresAt = session.pendingStates.get(state);
+    session.pendingStates.delete(state);
     if (!expiresAt || expiresAt <= Date.now()) {
         throw new Error('Invalid or expired Google OAuth callback.');
     }
@@ -107,29 +139,33 @@ export async function handleGoogleDriveCallback(input: unknown): Promise<string>
         throw new Error(result.error_description ?? result.error ?? 'Google OAuth token exchange failed.');
     }
 
-    accessToken = result.access_token;
-    refreshToken = result.refresh_token ?? refreshToken;
-    accessTokenExpiresAt = Date.now() + (result.expires_in ?? 3600) * 1_000;
+    session.accessToken = result.access_token;
+    session.refreshToken = result.refresh_token ?? session.refreshToken;
+    session.accessTokenExpiresAt = Date.now() + (result.expires_in ?? 3600) * 1_000;
     return 'Google Drive connected successfully.';
 }
 
 export function isGoogleDriveConnected(): boolean {
-    return Boolean(accessToken || refreshToken);
+    const session = getSession();
+    return Boolean(session.accessToken || session.refreshToken);
 }
 
 export function disconnectGoogleDrive(): { disconnected: boolean } {
-    accessToken = undefined;
-    refreshToken = undefined;
-    accessTokenExpiresAt = 0;
+    const session = getSession();
+    session.accessToken = undefined;
+    session.refreshToken = undefined;
+    session.accessTokenExpiresAt = 0;
+    session.pendingStates.clear();
     return { disconnected: true };
 }
 
 async function getValidAccessToken(): Promise<string> {
-    if (accessToken && accessTokenExpiresAt > Date.now() + 60_000) {
-        return accessToken;
+    const session = getSession();
+    if (session.accessToken && session.accessTokenExpiresAt > Date.now() + 60_000) {
+        return session.accessToken;
     }
 
-    if (!refreshToken) {
+    if (!session.refreshToken) {
         throw new Error('Google Drive is not connected. Connect your Google account first.');
     }
 
@@ -140,21 +176,22 @@ async function getValidAccessToken(): Promise<string> {
         body: new URLSearchParams({
             client_id: clientId,
             client_secret: clientSecret,
-            refresh_token: refreshToken,
+            refresh_token: session.refreshToken,
             grant_type: 'refresh_token'
         })
     });
     const result = tokenResponseSchema.parse(await response.json());
-    if (!response.ok || !result.access_token) {
-        accessToken = undefined;
-        refreshToken = undefined;
-        accessTokenExpiresAt = 0;
+    const refreshedAccessToken = result.access_token;
+    if (!response.ok || !refreshedAccessToken) {
+        session.accessToken = undefined;
+        session.refreshToken = undefined;
+        session.accessTokenExpiresAt = 0;
         throw new Error(result.error_description ?? result.error ?? 'Google Drive access expired. Reconnect your account.');
     }
 
-    accessToken = result.access_token;
-    accessTokenExpiresAt = Date.now() + (result.expires_in ?? 3600) * 1_000;
-    return accessToken;
+    session.accessToken = refreshedAccessToken;
+    session.accessTokenExpiresAt = Date.now() + (result.expires_in ?? 3600) * 1_000;
+    return refreshedAccessToken;
 }
 
 async function driveRequest(url: URL): Promise<Response> {

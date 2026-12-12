@@ -2,14 +2,14 @@ import {
     githubOAuthConfig,
     githubQuerySchema,
     githubTokenResponseSchema,
-    pendingGithubStates,
+    consumePendingGithubState,
     requireGithubCredentials,
     setGithubAccessToken
 } from '../common/github-oauth.js';
 
 export async function handleGithubCallback(query: unknown): Promise<string> {
     const parsedQuery = githubQuerySchema.parse(query);
-    if (!parsedQuery.code || !parsedQuery.state || !pendingGithubStates.delete(parsedQuery.state)) {
+    if (!parsedQuery.code || !parsedQuery.state || !consumePendingGithubState(parsedQuery.state)) {
         throw new Error('Invalid or expired GitHub OAuth callback.');
     }
 

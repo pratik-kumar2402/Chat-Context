@@ -1,5 +1,6 @@
-import { GithubMcpClient, DEFAULT_GITHUB_MCP_URL } from './clients/GithubMcpClient'
+import { GithubMcpClient } from './clients/GithubMcpClient'
 import { GoogleDriveMcpClient } from './clients/GoogleDriveMcpClient'
+import { DEFAULT_MCP_URL } from './clients/McpConfig'
 
 export type McpClientType = 'github' | 'google-drive'
 
@@ -11,13 +12,13 @@ export function createMcpClient(type?: McpClientType, endpoint?: string) {
 	return new GithubMcpClient(endpoint)
 }
 
-export async function createGithubMcpClient(endpoint = DEFAULT_GITHUB_MCP_URL) {
+export async function createGithubMcpClient(endpoint = DEFAULT_MCP_URL) {
 	const mcpClient = new GithubMcpClient(endpoint)
 	await mcpClient.connect()
 	return mcpClient
 }
 
-export async function createGoogleDriveMcpClient(endpoint = DEFAULT_GITHUB_MCP_URL) {
+export async function createGoogleDriveMcpClient(endpoint = DEFAULT_MCP_URL) {
 	const mcpClient = new GoogleDriveMcpClient(endpoint)
 	await mcpClient.connect()
 	return mcpClient
