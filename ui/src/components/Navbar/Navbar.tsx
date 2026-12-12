@@ -1,17 +1,20 @@
 import './Navbar.css'
+import { HOMEPAGE_URL } from '../../client/clients/McpConfig'
 
 type NavbarProps = {
   isDarkMode: boolean
   onToggleTheme: () => void
-  workspaceMode: 'chat' | 'pdf-to-markdown' | 'docx-to-markdown'
-  onWorkspaceModeChange: (mode: 'chat' | 'pdf-to-markdown' | 'docx-to-markdown') => void
+  workspaceMode: 'chat' | 'pdf-to-markdown' | 'markdown-to-pdf' | 'docx-to-markdown' | 'markdown-to-docx'
+  onWorkspaceModeChange: (
+    mode: 'chat' | 'pdf-to-markdown' | 'markdown-to-pdf' | 'docx-to-markdown' | 'markdown-to-docx',
+  ) => void
 }
 
 function Navbar({ isDarkMode, onToggleTheme, workspaceMode, onWorkspaceModeChange }: NavbarProps) {
   return (
     <nav className="top-nav" aria-label="Primary navigation">
       <div className="nav-workspace">
-        <a className="brand-mark" href="/">
+        <a className="brand-mark" href={HOMEPAGE_URL}>
           <span className="brand-mark-icon">✦</span>
           <span>Context Chat</span>
         </a>
@@ -21,14 +24,22 @@ function Navbar({ isDarkMode, onToggleTheme, workspaceMode, onWorkspaceModeChang
           value={workspaceMode}
           onChange={(event) => {
             const mode = event.target.value
-            if (mode === 'chat' || mode === 'pdf-to-markdown' || mode === 'docx-to-markdown') {
+            if (
+              mode === 'chat'
+              || mode === 'pdf-to-markdown'
+              || mode === 'markdown-to-pdf'
+              || mode === 'docx-to-markdown'
+              || mode === 'markdown-to-docx'
+            ) {
               onWorkspaceModeChange(mode)
             }
           }}
         >
           <option value="chat">Context Chat</option>
           <option value="pdf-to-markdown">PDF to Markdown</option>
+          <option value="markdown-to-pdf">Markdown to PDF</option>
           <option value="docx-to-markdown">DOCX to Markdown</option>
+          <option value="markdown-to-docx">Markdown to DOCX</option>
         </select>
       </div>
       <div className="nav-status">

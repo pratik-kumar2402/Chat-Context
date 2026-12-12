@@ -1,5 +1,6 @@
 langchain
 langchain-ollama
+httpx
 numpy
 python-dotenv
 starlette

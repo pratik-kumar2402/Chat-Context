@@ -34,13 +34,20 @@ export abstract class BaseMcpClient {
     return result.tools
   }
 
-  async callTool(name: string, args: Record<string, unknown> = {}, options: { logToolErrors?: boolean } = {}) {
+  async callTool(
+    name: string,
+    args: Record<string, unknown> = {},
+    options: { logToolErrors?: boolean; timeoutMs?: number } = {},
+  ) {
     await this.ensureConnected()
     // Keep tool logs source-neutral and avoid exposing request arguments such as file contents.
     logger.info('MCP tool call started', { name })
     let result
     try {
-      result = await this.client.callTool({ name, arguments: args })
+      result = await this.client.callTool(
+        { name, arguments: args },
+        options.timeoutMs === undefined ? undefined : { timeout: options.timeoutMs },
+      )
     } catch (error) {
       logger.error('MCP tool call failed', error)
       throw error

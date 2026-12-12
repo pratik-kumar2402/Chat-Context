@@ -1,5 +1,5 @@
 import { BaseMcpClient } from './BaseMcpClient'
-import { DEFAULT_MCP_URL } from './McpConfig'
+import { DEFAULT_MCP_URL, MCP_REQUEST_TIMEOUT_MS } from './McpConfig'
 
 export type GithubRepository = {
   id: number
@@ -50,7 +50,7 @@ export class GithubMcpClient extends BaseMcpClient {
   }
 
   async askLocalModel(query: string) {
-    const result = await this.callTool('ask_local_model', { query })
+    const result = await this.callTool('ask_local_model', { query }, { timeoutMs: MCP_REQUEST_TIMEOUT_MS })
     return this.parseTextResult<{ answer: string; sources: unknown[] }>(result.content)
   }
 

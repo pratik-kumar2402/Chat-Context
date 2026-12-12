@@ -4,6 +4,7 @@ import { disconnectOAuth, getOAuthStatus, startOAuth } from '../../client/OAuthC
 import { logger } from '../../client/logger'
 import type { GithubAllowedFile, GithubRepository } from '../../client/clients/GithubMcpClient'
 import type { GoogleDriveFile } from '../../client/clients/GoogleDriveMcpClient'
+import { getOAuthCallbackProvider } from '../../client/clients/McpConfig'
 import './ControlPanel.css'
 
 type Source = 'github' | 'google-drive' | 'local'
@@ -16,7 +17,7 @@ type ControlPanelProps = {
 
 function ControlPanel({ onRetrievalChange, authenticationError, onAuthenticationErrorClear }: ControlPanelProps) {
   const [source, setSource] = useState<Source>(() =>
-    window.location.pathname.endsWith('/callback/google') ? 'google-drive' : 'github',
+    getOAuthCallbackProvider() === 'google' ? 'google-drive' : 'github',
   )
   const [isConnecting, setIsConnecting] = useState(false)
   const [isGithubConnected, setIsGithubConnected] = useState(false)

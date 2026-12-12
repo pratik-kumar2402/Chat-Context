@@ -1,89 +1,286 @@
 # MCP Server
 
-This folder contains the backend MCP server for Context Chat. It exposes GitHub and Google Drive tools over Streamable HTTP and keeps OAuth credentials and access tokens on the server.
+The `mcp` service is the server-side integration layer for Context Chat. It:
+
+- exposes Context Chat tools over Streamable HTTP;
+- keeps GitHub and Google Drive OAuth state and tokens in server memory;
+- uses the browser's `context_chat_session` HttpOnly cookie to isolate accounts;
+- retrieves GitHub and Google Drive content;
+- forwards selected content and chat queries to the model service.
+
+The MCP endpoint is `http://localhost:3000/mcp`. The older `/github-mcp` path is a compatibility alias.
+
+## Service boundaries
+
+The MCP service does not run the local model or read local files from the server filesystem:
+
+```text
+Browser/UI -> MCP HTTP endpoints/tools -> GitHub or Google Drive
+                                  |
+                                  -> model service (/ingest and /chat)
+```
+
+- The UI reads a selected local `.md` or `.txt` file and sends its content to `ingest_local_file_context`.
+- GitHub and Google Drive tools fetch source text and then send it to the model service.
+- The model service owns the vector store and conversation history. Its state is separate from MCP OAuth state and is lost when the model service restarts.
+- MCP OAuth credentials and tokens are server-side only. The UI never receives a client secret or access token.
 
 ## Requirements
 
-- Node.js
-- A GitHub OAuth App
-- GitHub OAuth credentials in `mcp/.env` to connect GitHub
-- Optional Google OAuth credentials and the Google Drive API to connect Google Drive
+- Node.js 22 or newer
+- npm
+- A GitHub OAuth App for GitHub integration
+- A Google OAuth client and the Google Drive API for Google Drive integration
+- A running model service for ingestion and chat tools
+
+The model service is optional only when you do not use `ingest_*` or `ask_local_model`.
 
 ## Configuration
 
-Copy `.env.example` to `.env` and set:
+Create the MCP environment file:
 
-```dotenv
-GITHUB_CLIENT_ID=your_github_client_id
-GITHUB_CLIENT_SECRET=your_github_client_secret
-GITHUB_HOMEPAGE_URL=http://localhost:5173
-GITHUB_CALLBACK_URL=http://localhost:5173/callback
-GITHUB_OAUTH_SCOPE=read:user user:email repo
-GOOGLE_CLIENT_ID=your_google_oauth_client_id
-GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
-GOOGLE_CALLBACK_URL=http://localhost:5173/callback/google
-APP_ENV=dev
-SESSION_COOKIE_SECURE=false
+```powershell
+cd mcp
+Copy-Item .env.example .env
 ```
 
-Register the GitHub callback URL exactly in the GitHub OAuth app settings. To enable Google Drive, also set the Google credentials, register its callback URL exactly, enable the Google Drive API, configure the OAuth consent screen, and add your account as a test user if the app is in testing. Google access uses the read-only `drive.readonly` scope.
+The example file contains all supported settings. Keep secrets in `mcp/.env`; never add OAuth secrets to a `VITE_` browser variable.
 
-The UI starts an independent browser session for each visitor using an HttpOnly cookie. GitHub and Google OAuth states and tokens are scoped to that session, so users connect their own accounts and see only repositories/files their own accounts can access. Session data is held in memory and expires after 30 days of inactivity or when the MCP server restarts. The model service keeps a separate in-memory context index per session (30-day idle expiry) and up to 5 conversation turns per session (1-hour idle expiry); both are cleared when the model service restarts. A browser profile is one session: people sharing the same browser profile share that login and conversation.
+### Core settings
 
-Keep the OAuth client secrets in `mcp/.env`; they are not sent to React. In production, serve the UI and MCP endpoints over HTTPS and set `SESSION_COOKIE_SECURE=true` (or `NODE_ENV=production`). Configure `GITHUB_HOMEPAGE_URL` to the exact UI origin and use that same host when opening the UI.
-Set `MCP_ALLOWED_HOSTS` to the comma-separated hostnames used to reach the MCP server (not URLs or ports). Its default permits local development; include your deployed API hostname when hosting remotely.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_ENV` | `dev` | Use `dev` for routine logs or `prod` for warnings and errors only. |
+| `NODE_ENV` | unset | `production` makes the session cookie Secure. |
+| `SESSION_COOKIE_SECURE` | `false` | Set to `true` to mark the session cookie Secure. |
+| `MCP_ALLOWED_HOSTS` | `myapp.local,localhost,127.0.0.1` | Comma-separated hostnames accepted by MCP host validation. Do not include URLs or ports. |
+| `MODEL_BASE_URL` | `http://localhost:8000` | Model service base URL. |
+| `MODEL_TIMEOUT_SECONDS` | `180` | Positive request timeout for model calls. |
 
-The React UI starts and completes OAuth and manages connection status through the server's credentialed `/auth/{github|google}/{start|callback|status|disconnect}` HTTP endpoints rather than MCP tool calls. The client secret and code exchange remain server-side; React only receives the authorization URL and connection result. The MCP OAuth tools remain available for MCP clients. Deploy the UI and MCP API on the same site so the browser can send the HttpOnly session cookie.
+`GITHUB_HOMEPAGE_URL` is also added to the allowed MCP hosts. Its hostname must match the UI origin used by the browser.
 
-This in-memory session setup is for a single MCP and model instance. Multi-instance deployments need shared session/token storage and a shared or session-routed vector store.
+### GitHub OAuth settings
 
-## Run
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GITHUB_CLIENT_ID` | unset | GitHub OAuth App client ID. |
+| `GITHUB_CLIENT_SECRET` | unset | GitHub OAuth App client secret. |
+| `GITHUB_HOMEPAGE_URL` | `http://localhost:5173` | Exact UI origin allowed by CORS and host validation. |
+| `GITHUB_CALLBACK_URL` | `http://localhost:5173/callback` | OAuth redirect URI registered in the GitHub OAuth App. |
+| `GITHUB_OAUTH_SCOPE` | `read:user user:email repo` | OAuth scopes requested from GitHub. |
 
-```bash
+For the checked-in development example, use:
+
+```dotenv
+GITHUB_HOMEPAGE_URL=http://localhost:5173
+GITHUB_CALLBACK_URL=http://localhost:5173/callback/github
+GITHUB_OAUTH_SCOPE=read:user user:email repo
+```
+
+Register `http://localhost:5173/callback/github` exactly in the GitHub OAuth App. For a deployment, replace the origin and callback path consistently in both the OAuth App and `mcp/.env`.
+
+### Google Drive OAuth settings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | unset | Google OAuth client ID. |
+| `GOOGLE_CLIENT_SECRET` | unset | Google OAuth client secret. |
+| `GOOGLE_CALLBACK_URL` | `${GITHUB_HOMEPAGE_URL}/callback/google` | OAuth redirect URI registered with the Google OAuth client. |
+
+Google Drive requires the Google Drive API to be enabled. Configure the OAuth consent screen and add test users while the app is in testing. The service requests only the read-only `drive.readonly` scope.
+
+For local development, register:
+
+```text
+http://localhost:5173/callback/google
+```
+
+The callback URL must match the UI's `VITE_GOOGLE_CALLBACK_URL` exactly.
+
+## Run locally
+
+Start the model service first if you need ingestion or chat:
+
+```powershell
+cd model
+python app.py
+```
+
+Then start the MCP service:
+
+```powershell
 cd mcp
 npm install
 npm start
 ```
 
-The server listens at `http://localhost:3000`. The MCP endpoint is:
+`npm start` runs TypeScript build first and then starts `dist/index.js`.
 
-```text
-http://localhost:3000/mcp
+The server listens on `0.0.0.0:3000`, so these URLs are available locally:
+
+- MCP endpoint: `http://localhost:3000/mcp`
+- Compatibility endpoint: `http://localhost:3000/github-mcp`
+- GitHub auth endpoints: `http://localhost:3000/auth/github/{start|callback|status|disconnect}`
+- Google auth endpoints: `http://localhost:3000/auth/google/{start|callback|status|disconnect}`
+
+The MCP endpoint accepts Streamable HTTP `GET`, `POST`, and `DELETE`. MCP clients must send the protocol headers requested by the MCP SDK.
+
+## Run with Docker Compose
+
+From the repository root:
+
+```powershell
+Copy-Item mcp\.env.example mcp\.env
+docker compose up --build
 ```
 
-The endpoint supports Streamable HTTP `GET`, `POST`, and `DELETE` requests. The previous `/github-mcp` path remains available as a compatibility alias. CORS uses `GITHUB_HOMEPAGE_URL` as the allowed UI origin.
+Compose injects `mcp/.env`, then overrides `MODEL_BASE_URL` with `http://model:8000` so the MCP container reaches the model container. The MCP container exposes port 3000.
 
-`APP_ENV=dev` logs actions, successes, and failures. Use `APP_ENV=prod` to log warnings and failures only. The server never logs OAuth tokens or model/file contents.
+If you change the model timeout, keep `MODEL_TIMEOUT_SECONDS` aligned in `mcp/.env` and `model/.env`.
 
-Tool failures are logged by the MCP service and returned to the caller as MCP tool errors. Unhandled HTTP failures are logged with method and path; 5xx responses do not include internal exception details.
+## Browser OAuth workflow
 
-The MCP server forwards model requests to `MODEL_BASE_URL` and uses `MODEL_TIMEOUT_SECONDS` for its request deadline. For local runs, set `MODEL_BASE_URL=http://localhost:8000`; Docker Compose overrides it to use the `model` service name. Keep the timeout aligned with the model service configuration; the default is 180 seconds.
+The React UI uses HTTP auth endpoints, not MCP OAuth tools:
 
-## MCP Tools
+1. The UI sends `POST /auth/{github|google}/start` with browser credentials.
+2. The MCP service creates an HttpOnly session cookie if the browser has none.
+3. The service creates OAuth state keyed to that browser session and returns an authorization URL.
+4. The browser redirects to the provider.
+5. The provider redirects to the UI callback page.
+6. The UI sends the callback `code` and `state` to `POST /auth/{github|google}/callback`.
+7. The MCP service consumes the state, exchanges the code server-side, and stores the token in that browser session.
+8. The UI checks `GET /auth/{github|google}/status` and can call `POST /auth/{github|google}/disconnect`.
 
-- `greet`: Test the MCP connection.
-- `github_authenticate`: Create the GitHub OAuth authorization URL.
-- `github_callback`: Exchange the OAuth code and state for an access token.
-- `github_profile`: Read the authenticated GitHub profile.
-- `github_disconnect`: Clear the server-side access token.
-- `list_all_github_repositories`: List every accessible repository using Octokit pagination.
-- `list_allowed_github_files`: Recursively list `.md` and `.txt` files in a repository.
-- `get_github_file_context`: Retrieve decoded text content for a selected repository file.
-- `ingest_github_file_context`: Send selected file context to the model vector store.
-- `ingest_local_file_context`: Index a user-selected local Markdown or text file.
-- `ask_local_model`: Retrieve relevant context and ask the local model a question.
-- `google_drive_authenticate`: Create a read-only Google OAuth authorization URL.
-- `google_drive_callback`: Exchange the Google OAuth code and state for tokens.
-- `google_drive_status`: Check Google Drive connection status.
-- `google_drive_disconnect`: Clear the server-side Google Drive tokens.
-- `list_google_drive_files`: List Google Docs and uploaded Markdown/text files.
-- `get_google_drive_file_context`: Export/read a selected Drive file as text.
-- `ingest_google_drive_file_context`: Send selected Drive content to the model vector store.
+The UI must use `credentials: 'include'` for these requests. `GITHUB_HOMEPAGE_URL` must be the exact UI origin allowed by CORS. For a production deployment, serve the UI and MCP API from the same site, use HTTPS, and set `SESSION_COOKIE_SECURE=true` or `NODE_ENV=production`.
 
-GitHub REST access is implemented with Octokit. OAuth token exchange uses GitHub's OAuth endpoint directly.
+OAuth state expires after 10 minutes. GitHub and Google tokens are held in memory and are removed when the MCP process restarts or the server session becomes idle for 30 days. The browser session cookie itself is a session cookie; it is not assigned a 30-day Max-Age.
 
-Google Drive tools use the Google Drive REST API and request only the read-only `drive.readonly` scope. They list and retrieve Google Docs and uploaded Markdown/text files; PDFs and other file types are not supported.
+## MCP client workflow
 
-## Adding MCP Servers
+A direct MCP client connects to `http://localhost:3000/mcp` and invokes tools. It must preserve cookies returned by the MCP endpoint because OAuth state and tokens are keyed to the browser/session cookie.
 
-MCP server factories are registered in `src/index.ts` through the `mcpDefinitions` array. Each registered server is available at `http://localhost:3000/{name}`.
+The MCP server creates a new server and transport for each stateless HTTP request. It does not use an `Mcp-Session-Id` session generator. A client cookie jar is therefore required for OAuth tool calls:
+
+1. Call `github_authenticate` or `google_drive_authenticate`.
+2. Preserve the returned `context_chat_session` cookie.
+3. Open the returned authorization URL.
+4. Complete the provider callback.
+5. Call `github_callback` or `google_drive_callback` with the callback `code` and `state`, using the same cookie jar.
+6. Invoke repository, file, ingestion, or chat tools.
+
+Direct MCP clients may use the OAuth tools. The browser UI uses the HTTP auth endpoints so the UI callback page can submit the callback to the server.
+
+## MCP tools
+
+All tool responses are text content. JSON-producing tools encode their JSON in the text field.
+
+| Tool | Input | Purpose |
+| --- | --- | --- |
+| `greet` | `{ name }` | Verify MCP connectivity. |
+| `github_authenticate` | `{}` | Create a GitHub authorization URL. |
+| `github_callback` | `{ code, state }` | Exchange the GitHub callback and store the access token. |
+| `github_profile` | `{}` | Read the authenticated GitHub profile. |
+| `github_disconnect` | `{}` | Clear the current session's GitHub token. |
+| `list_all_github_repositories` | `{}` | Paginate all repositories visible to the authenticated user. |
+| `list_allowed_github_files` | `{ repositoryFullName }` | Recursively list `.md` and `.txt` files in `owner/repository`. |
+| `get_github_file_context` | `{ repositoryFullName, filePath }` | Decode a selected GitHub file as UTF-8 text. |
+| `ingest_github_file_context` | `{ repositoryFullName, filePath, content }` | Chunk and index GitHub text in the model service. |
+| `ingest_local_file_context` | `{ fileName, content }` | Index browser-selected local Markdown/text content. |
+| `ask_local_model` | `{ query }` | Retrieve relevant indexed context and ask the model. |
+| `google_drive_authenticate` | `{}` | Create a read-only Google authorization URL. |
+| `google_drive_callback` | `{ code, state }` | Exchange the Google callback and store tokens. |
+| `google_drive_status` | `{}` | Check whether the current session is connected. |
+| `google_drive_disconnect` | `{}` | Clear the current session's Google tokens. |
+| `list_google_drive_files` | `{}` | List Google Docs and uploaded `.md`/`.txt` files. |
+| `get_google_drive_file_context` | `{ fileId }` | Export/read a selected Drive file as text. |
+| `ingest_google_drive_file_context` | `{ fileName, content }` | Chunk and index Drive text in the model service. |
+
+GitHub file listing and retrieval use Octokit. GitHub OAuth token exchange calls GitHub's OAuth endpoint directly.
+
+Google Drive listing uses paginated Drive REST requests. It supports:
+
+- Google Docs, exported as plain text;
+- uploaded files whose MIME type is `text/markdown` or `text/plain` and whose name ends in `.md` or `.txt`.
+
+PDFs and other Drive file types are rejected.
+
+Tool failures are returned as MCP errors and logged by the service. HTTP failures are logged with method and path. Internal exception details are omitted from 5xx HTTP responses.
+
+## Session and storage behavior
+
+The MCP service maintains two session maps:
+
+- GitHub access tokens and pending OAuth states;
+- Google access tokens, refresh tokens, and pending OAuth states;
+
+It uses `AsyncLocalStorage` to carry the request-session ID from the HttpOnly cookie through each operation.
+
+The MCP session ID is a random 32-byte base64url value. The cookie is `HttpOnly`, `SameSite=Lax`, and `Path=/`. It is Secure when the request is HTTPS, `NODE_ENV=production`, or `SESSION_COOKIE_SECURE=true`.
+
+The server removes unused GitHub or Google session records after 30 days of inactivity. This cleanup is process-local and only occurs as session activity is processed. It is not durable storage. Restarting the MCP service clears all OAuth state and tokens.
+
+The model service has independent in-memory session state. It expires unused indexed context and conversation history after one hour by default. A restart clears that state too. Multi-instance deployments therefore need shared session/token storage and shared or session-routed vector storage.
+
+## Host, CORS, and production checks
+
+The MCP server validates the HTTP Host header against `MCP_ALLOWED_HOSTS`. The hostname from `GITHUB_HOMEPAGE_URL` is automatically included.
+
+CORS allows only the exact origin in `GITHUB_HOMEPAGE_URL`, permits credentials, and exposes `Mcp-Session-Id`. The MCP endpoint accepts `GET`, `POST`, `DELETE`, and `OPTIONS`.
+
+Before production deployment:
+
+- configure the exact OAuth callback URLs;
+- use HTTPS for UI and MCP endpoints;
+- set `SESSION_COOKIE_SECURE=true` or `NODE_ENV=production`;
+- set `MCP_ALLOWED_HOSTS` to deployed API hostnames;
+- set `GITHUB_HOMEPAGE_URL` to the exact deployed UI origin;
+- use a shared or session-routed state store for multiple MCP instances;
+- keep OAuth client secrets out of browser bundles and source control.
+
+## Extend the MCP service
+
+The MCP server factory is registered in `src/index.ts` through `mcpDefinitions`:
+
+```ts
+const mcpDefinitions = [
+    { name: 'mcp', aliases: ['github-mcp'], createServer: createGithubMcpServer }
+];
+```
+
+To add another MCP server:
+
+1. Create its server factory in `src/<server-name>/`.
+2. Register tools on a `McpServer`.
+3. Import the factory into `src/index.ts`.
+4. Add a definition with a unique `name`, optional aliases, and the factory.
+5. Rebuild and start the service.
+
+The new server is available at `http://localhost:3000/{name}`. Aliases are available at their own paths, but should be used only for intentional compatibility names.
+
+## Source map
+
+```text
+src/
+  index.ts                     HTTP routes, CORS, host validation, sessions
+  common/
+    logger.ts                  Development/production logging
+    request-session.ts         HttpOnly session cookie and AsyncLocalStorage
+  github-mcp/
+    mcp.ts                     MCP tool registration
+    common/
+      github-oauth.ts          GitHub session state and Octokit client
+      model-client.ts          Model service HTTP calls
+    modules/                   GitHub tools and model forwarding
+  google-drive/
+    common/google-drive.ts     Google OAuth, Drive REST, and file retrieval
+```
+
+## Troubleshooting
+
+- **OAuth callback says expired or invalid**: verify the callback URL and that the MCP client/browser preserved the session cookie. OAuth state is session-bound and expires after 10 minutes.
+- **GitHub or Google credentials are missing**: set both client ID and client secret in `mcp/.env`, then restart.
+- **CORS or cookie errors**: make `GITHUB_HOMEPAGE_URL` the exact UI origin and send browser credentials.
+- **Host validation fails**: add the deployed API hostname to `MCP_ALLOWED_HOSTS` without a scheme or port.
+- **Model request timeout**: confirm `MODEL_BASE_URL` is reachable and align `MODEL_TIMEOUT_SECONDS` with the model service.
+- **Google Drive access expired**: reconnect the account. The service refreshes access tokens when a refresh token is available.
+- **Connection lost after MCP restart**: OAuth state and tokens are in memory and are cleared by restart.

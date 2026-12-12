@@ -9,9 +9,9 @@ from pathlib import Path
 from time import monotonic
 from typing import TypeVar
 
+import httpx
 from dotenv import load_dotenv
 import uvicorn
-from langchain.chat_models import init_chat_model
 from langchain_core.documents import Document
 from langchain_core.vectorstores import InMemoryVectorStore
 from langchain_ollama import OllamaEmbeddings
@@ -30,7 +30,7 @@ OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 MODEL_TIMEOUT_SECONDS = int(os.getenv("MODEL_TIMEOUT_SECONDS", "180"))
 if MODEL_TIMEOUT_SECONDS <= 0:
     raise ValueError("MODEL_TIMEOUT_SECONDS must be a positive integer.")
-USER_SESSION_IDLE_TIMEOUT_SECONDS = int(os.getenv("USER_SESSION_IDLE_TIMEOUT_SECONDS", "2592000"))
+USER_SESSION_IDLE_TIMEOUT_SECONDS = int(os.getenv("USER_SESSION_IDLE_TIMEOUT_SECONDS", "3600"))
 if USER_SESSION_IDLE_TIMEOUT_SECONDS <= 0:
     raise ValueError("USER_SESSION_IDLE_TIMEOUT_SECONDS must be a positive integer.")
 CONVERSATION_IDLE_TIMEOUT_SECONDS = 60 * 60
@@ -55,7 +55,6 @@ except OSError:
     logger.warning("Model instructions file could not be loaded: %s", INSTRUCTIONS_PATH)
 
 embeddings = OllamaEmbeddings(model=EMBEDDING_MODEL_NAME, base_url=OLLAMA_BASE_URL)
-llm = init_chat_model(f"ollama:{MODEL_NAME}", base_url=OLLAMA_BASE_URL)
 
 
 class ClientDisconnectedError(Exception):
@@ -111,6 +110,32 @@ async def _wait_for_client_disconnect(request: Request) -> None:
         await asyncio.sleep(0.1)
 
 
+async def invoke_ollama(messages: list[dict[str, str]]) -> str:
+    async with httpx.AsyncClient(timeout=None) as client:
+        async with client.stream(
+            "POST",
+            f"{OLLAMA_BASE_URL.rstrip('/')}/api/chat",
+            json={"model": MODEL_NAME, "messages": messages, "stream": True},
+        ) as response:
+            response.raise_for_status()
+            content_parts: list[str] = []
+            async for line in response.aiter_lines():
+                if not line:
+                    continue
+                payload = json.loads(line)
+                if not isinstance(payload, dict):
+                    raise RuntimeError("Ollama returned an invalid chat response.")
+                message = payload.get("message")
+                if isinstance(message, dict) and isinstance(message.get("content"), str):
+                    content_parts.append(message["content"])
+                if payload.get("done") is True:
+                    if not content_parts:
+                        raise RuntimeError("Ollama returned a chat response without message content.")
+                    return "".join(content_parts)
+
+    raise RuntimeError("Ollama ended the chat response before it completed.")
+
+
 async def run_model_operation(request: Request, operation: Awaitable[T]) -> T:
     operation_task = asyncio.ensure_future(operation)
     disconnect_task = asyncio.create_task(_wait_for_client_disconnect(request))
@@ -131,7 +156,17 @@ async def run_model_operation(request: Request, operation: Awaitable[T]) -> T:
         for task in (operation_task, disconnect_task):
             if not task.done():
                 task.cancel()
-        await asyncio.gather(operation_task, disconnect_task, return_exceptions=True)
+        done, _ = await asyncio.wait(
+            (operation_task, disconnect_task),
+            timeout=1,
+            return_when=asyncio.ALL_COMPLETED,
+        )
+        if operation_task not in done:
+            logger.warning("Model operation did not stop after cancellation")
+        await asyncio.gather(
+            *(task for task in (operation_task, disconnect_task) if task.done()),
+            return_exceptions=True,
+        )
 
 
 def split_text(text: str) -> list[str]:
@@ -237,8 +272,7 @@ async def chat(request: Request) -> JSONResponse:
                 *session.conversation_history,
                 {"role": "user", "content": query},
             ]
-            response = await run_model_operation(request, llm.ainvoke(messages))
-            assistant_message = response.content
+            assistant_message = await run_model_operation(request, invoke_ollama(messages))
             if not isinstance(assistant_message, str):
                 assistant_message = json.dumps(assistant_message, ensure_ascii=False)
             session.conversation_history.extend([
@@ -257,7 +291,7 @@ async def chat(request: Request) -> JSONResponse:
                 session.conversation_last_accessed_at,
             )
         logger.info("Chat request succeeded: sources=%d", len(documents))
-        return JSONResponse({"answer": response.content, "sources": [document.metadata for document in documents]})
+        return JSONResponse({"answer": assistant_message, "sources": [document.metadata for document in documents]})
     except ClientDisconnectedError:
         return JSONResponse({"error": "The client disconnected before the response was generated."}, status_code=499)
     except asyncio.TimeoutError:

@@ -122,7 +122,8 @@ app.get('/auth/github/status', async (request, reply) => {
 app.post('/auth/github/disconnect', async (request, reply) => {
     const sessionId = getExistingRequestSession(request);
     if (!sessionId) return reply.send({ disconnected: false });
-    return reply.send(await runWithRequestSession(sessionId, disconnectGithub));
+    const message = await runWithRequestSession(sessionId, disconnectGithub);
+    return reply.send({ disconnected: true, message });
 });
 
 app.post('/auth/google/start', async (request, reply) => {

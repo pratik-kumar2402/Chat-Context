@@ -6,9 +6,11 @@ import Footer from './components/Footer/Footer'
 import Navbar from './components/Navbar/Navbar'
 import { completeOAuthCallback } from './client/OAuthClient'
 import { logger } from './client/logger'
+import { getOAuthCallbackProvider } from './client/clients/McpConfig'
 
-type WorkspaceMode = 'chat' | 'pdf-to-markdown' | 'docx-to-markdown'
+type WorkspaceMode = 'chat' | 'pdf-to-markdown' | 'markdown-to-pdf' | 'docx-to-markdown' | 'markdown-to-docx'
 const PdfToMarkdown = lazy(() => import('./components/PdfToMarkdown/PdfToMarkdown'))
+const MarkdownToDocument = lazy(() => import('./components/MarkdownToDocument/MarkdownToDocument'))
 
 function getSavedTheme(): boolean {
   try {
@@ -20,16 +22,14 @@ function getSavedTheme(): boolean {
 }
 
 function getAuthenticationCallbackError(): string {
-  const callbackPath = window.location.pathname
-  const isGoogleCallback = callbackPath.endsWith('/callback/google')
-  const isGithubCallback = callbackPath.endsWith('/callback')
-  if (!isGoogleCallback && !isGithubCallback) return ''
+  const provider = getOAuthCallbackProvider()
+  if (!provider) return ''
 
   const callbackParams = new URLSearchParams(window.location.search)
   const callbackError = callbackParams.get('error_description') ?? callbackParams.get('error')
   if (callbackError) return callbackError
   if (!callbackParams.get('code') || !callbackParams.get('state')) {
-    return `${isGoogleCallback ? 'Google' : 'GitHub'} OAuth callback did not include a code and state.`
+    return `${provider === 'google' ? 'Google' : 'GitHub'} OAuth callback did not include a code and state.`
   }
 
   return ''
@@ -41,19 +41,19 @@ function App() {
   const [authenticationError, setAuthenticationError] = useState(getAuthenticationCallbackError)
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('chat')
   const [hasOpenedPdfConverter, setHasOpenedPdfConverter] = useState(false)
+  const [hasOpenedMarkdownToPdfConverter, setHasOpenedMarkdownToPdfConverter] = useState(false)
   const [hasOpenedDocxConverter, setHasOpenedDocxConverter] = useState(false)
+  const [hasOpenedMarkdownToDocxConverter, setHasOpenedMarkdownToDocxConverter] = useState(false)
 
   useEffect(() => {
-    const callbackPath = window.location.pathname
-    const isGoogleDriveCallback = callbackPath.endsWith('/callback/google')
-    const isGithubCallback = callbackPath.endsWith('/callback')
-    if (!isGoogleDriveCallback && !isGithubCallback) return
+    const callbackProvider = getOAuthCallbackProvider()
+    if (!callbackProvider) return
 
     const callbackParams = new URLSearchParams(window.location.search)
     const code = callbackParams.get('code')
     const state = callbackParams.get('state')
     window.history.replaceState({}, document.title, window.location.pathname)
-    const provider = isGoogleDriveCallback ? 'google' : 'github'
+    const provider = callbackProvider
     const callbackError = callbackParams.get('error_description') ?? callbackParams.get('error')
     if (callbackError || !code || !state) return
 
@@ -91,7 +91,9 @@ function App() {
   const changeWorkspaceMode = (mode: WorkspaceMode) => {
     setWorkspaceMode(mode)
     if (mode === 'pdf-to-markdown') setHasOpenedPdfConverter(true)
+    if (mode === 'markdown-to-pdf') setHasOpenedMarkdownToPdfConverter(true)
     if (mode === 'docx-to-markdown') setHasOpenedDocxConverter(true)
+    if (mode === 'markdown-to-docx') setHasOpenedMarkdownToDocxConverter(true)
   }
 
   return (
@@ -110,21 +112,33 @@ function App() {
               ? 'Connected knowledge workspace'
               : workspaceMode === 'pdf-to-markdown'
                 ? 'PDF conversion workspace'
-                : 'DOCX conversion workspace'}
+                : workspaceMode === 'markdown-to-pdf'
+                  ? 'Markdown conversion workspace'
+                  : workspaceMode === 'docx-to-markdown'
+                    ? 'DOCX conversion workspace'
+                    : 'Markdown conversion workspace'}
           </span>
           <h1>
             {workspaceMode === 'chat'
               ? 'Ask better questions of your sources.'
               : workspaceMode === 'pdf-to-markdown'
                 ? 'Convert PDFs to Markdown.'
-                : 'Convert DOCX to Markdown.'}
+                : workspaceMode === 'markdown-to-pdf'
+                  ? 'Convert Markdown to PDF.'
+                  : workspaceMode === 'docx-to-markdown'
+                    ? 'Convert DOCX to Markdown.'
+                    : 'Convert Markdown to DOCX.'}
           </h1>
           <p>
             {workspaceMode === 'chat'
               ? 'Connect a source, retrieve context, and keep the conversation moving.'
               : workspaceMode === 'pdf-to-markdown'
                 ? 'Extract selectable text and recognize scanned pages with English OCR.'
-                : 'Convert Word document formatting to Markdown in your browser.'}
+                : workspaceMode === 'markdown-to-pdf'
+                  ? 'Create a PDF from Markdown headings, lists, tables, code, and paragraphs.'
+                  : workspaceMode === 'docx-to-markdown'
+                    ? 'Convert Word document formatting to Markdown in your browser.'
+                    : 'Create a Word document from Markdown formatting in your browser.'}
           </p>
         </header>
 
@@ -148,6 +162,20 @@ function App() {
             {hasOpenedDocxConverter && (
               <Suspense fallback={<p className="pdf-loading" role="status">Loading DOCX converter…</p>}>
                 <PdfToMarkdown format="docx" />
+              </Suspense>
+            )}
+          </div>
+          <div className="pdf-workspace" hidden={workspaceMode !== 'markdown-to-pdf'}>
+            {hasOpenedMarkdownToPdfConverter && (
+              <Suspense fallback={<p className="pdf-loading" role="status">Loading Markdown to PDF converter…</p>}>
+                <MarkdownToDocument format="pdf" />
+              </Suspense>
+            )}
+          </div>
+          <div className="pdf-workspace" hidden={workspaceMode !== 'markdown-to-docx'}>
+            {hasOpenedMarkdownToDocxConverter && (
+              <Suspense fallback={<p className="pdf-loading" role="status">Loading Markdown to DOCX converter…</p>}>
+                <MarkdownToDocument format="docx" />
               </Suspense>
             )}
           </div>
