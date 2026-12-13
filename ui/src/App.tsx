@@ -1,14 +1,15 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import './App.css'
 import Chat from './components/Chat/Chat'
 import ControlPanel from './components/ControlPanel/ControlPanel'
 import Footer from './components/Footer/Footer'
 import Navbar from './components/Navbar/Navbar'
+import Welcome from './components/Welcome/Welcome'
 import { completeOAuthCallback } from './client/oauth-client'
 import { logger } from './client/logger'
 import { getOAuthCallbackProvider } from './client/clients/mcp-config'
+import type { WorkspaceMode } from './types/workspace'
 
-type WorkspaceMode = 'chat' | 'pdf-to-markdown' | 'markdown-to-pdf' | 'docx-to-markdown' | 'markdown-to-docx'
 const PdfToMarkdown = lazy(() => import('./components/PdfToMarkdown/PdfToMarkdown'))
 const MarkdownToDocument = lazy(() => import('./components/MarkdownToDocument/MarkdownToDocument'))
 
@@ -39,15 +40,20 @@ function App() {
   const [isDarkMode, setIsDarkMode] = useState(getSavedTheme)
   const [isRetrieving, setIsRetrieving] = useState(false)
   const [authenticationError, setAuthenticationError] = useState(getAuthenticationCallbackError)
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('chat')
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
+    getOAuthCallbackProvider() ? 'chat' : 'welcome',
+  )
   const [hasOpenedPdfConverter, setHasOpenedPdfConverter] = useState(false)
   const [hasOpenedMarkdownToPdfConverter, setHasOpenedMarkdownToPdfConverter] = useState(false)
   const [hasOpenedDocxConverter, setHasOpenedDocxConverter] = useState(false)
   const [hasOpenedMarkdownToDocxConverter, setHasOpenedMarkdownToDocxConverter] = useState(false)
+  const hasHandledAuthenticationCallbackRef = useRef(false)
 
   useEffect(() => {
     const callbackProvider = getOAuthCallbackProvider()
     if (!callbackProvider) return
+    if (hasHandledAuthenticationCallbackRef.current) return
+    hasHandledAuthenticationCallbackRef.current = true
 
     const callbackParams = new URLSearchParams(window.location.search)
     const code = callbackParams.get('code')
@@ -106,7 +112,7 @@ function App() {
       />
 
       <main className="app-main">
-        <header className="app-intro">
+        <header className="app-intro" hidden={workspaceMode === 'welcome'}>
           <span className="app-eyebrow">
             {workspaceMode === 'chat'
               ? 'Connected knowledge workspace'
@@ -143,6 +149,11 @@ function App() {
         </header>
 
         <div className="workspace-views">
+          <div className="welcome-workspace" hidden={workspaceMode !== 'welcome'}>
+            {workspaceMode === 'welcome' && (
+              <Welcome onWorkspaceModeChange={changeWorkspaceMode} />
+            )}
+          </div>
           <section className="workspace-grid" aria-label="Chat workspace" hidden={workspaceMode !== 'chat'}>
             <ControlPanel
               onRetrievalChange={setIsRetrieving}

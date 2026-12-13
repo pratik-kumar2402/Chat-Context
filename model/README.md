@@ -70,11 +70,19 @@ The application loads `model/.env` relative to `app.py`, so it can be started fr
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama API base URL. |
 | `MODEL_TIMEOUT_SECONDS` | `180` | Positive timeout applied separately to embedding, retrieval, and generation operations. |
 | `USER_SESSION_IDLE_TIMEOUT_SECONDS` | `3600` | Positive inactivity period before an unused session is removed. |
+| `MAX_INGEST_CHARS` | `100000` | Maximum text characters accepted by one ingestion request. |
+| `MAX_QUERY_CHARS` | `4000` | Maximum characters accepted in one chat query. |
+| `MAX_CONTEXT_CHARS` | `12000` | Maximum retrieved-context characters sent to Ollama. |
+| `MAX_RESPONSE_CHARS` | `4096` | Maximum streamed response characters accepted from Ollama. |
+| `MAX_RESPONSE_TOKENS` | `512` | Ollama output-token limit. |
+| `OLLAMA_CONTEXT_WINDOW` | `4096` | Ollama context-window size. |
+| `MAX_CONCURRENT_OPERATIONS` | `1` | Maximum model operations allowed concurrently. |
+| `CAPACITY_WAIT_SECONDS` | `1` | Capacity queue wait before a request receives `429`. |
 | `MODEL_HOST` | `127.0.0.1` | Uvicorn bind host. |
 | `MODEL_PORT` | `8000` | Uvicorn port. |
 | `UI_ORIGIN` | `http://localhost:5173` | CORS origin for browser callers. |
 
-`MODEL_TIMEOUT_SECONDS` and `USER_SESSION_IDLE_TIMEOUT_SECONDS` must be positive integers. Invalid values fail during startup.
+The guardrail settings must be positive integers or positive numbers as shown above. Invalid values fail during startup.
 
 The model service also has a fixed one-hour conversation-history idle timeout. `USER_SESSION_IDLE_TIMEOUT_SECONDS` controls removal of the complete session, including its vector store.
 
@@ -121,7 +129,18 @@ Invoke-RestMethod http://localhost:8000/health
 Expected response:
 
 ```json
-{"status":"ok","model":"qwen3.5:0.8b"}
+{
+  "status": "ok",
+  "model": "qwen3.5:0.8b",
+  "guardrails": {
+    "maxIngestChars": 100000,
+    "maxQueryChars": 4000,
+    "maxContextChars": 12000,
+    "maxResponseChars": 4096,
+    "maxResponseTokens": 512,
+    "maxConcurrentOperations": 1
+  }
+}
 ```
 
 ## Run with Docker Compose
@@ -175,6 +194,8 @@ The MCP service sends the browser session ID, source metadata, and text:
   "sessionId": "a-43-character-base64url-session-id",
   "repositoryFullName": "owner/repository",
   "filePath": "docs/example.md",
+  "sourceType": "github",
+  "sourceUrl": "https://github.com/owner/repository/blob/HEAD/docs/example.md",
   "content": "Text to index"
 }
 ```
@@ -184,6 +205,8 @@ Requirements:
 - `sessionId` must be a 43-character base64url-compatible string;
 - `content` must be a non-empty string;
 - `repositoryFullName` and `filePath` are optional metadata; they default to `"unknown"`.
+- `sourceType` is optional and identifies the provider (`github`, `google-drive`, or `local`);
+- `sourceUrl` is optional and is returned with citations when it is available.
 
 The service splits text into 1200-character chunks with a 200-character overlap. It creates one LangChain `Document` per chunk and stores metadata:
 
@@ -191,6 +214,8 @@ The service splits text into 1200-character chunks with a 200-character overlap.
 {
   "repositoryFullName": "owner/repository",
   "filePath": "docs/example.md",
+  "sourceType": "github",
+  "sourceUrl": "https://github.com/owner/repository/blob/HEAD/docs/example.md",
   "chunkIndex": 0
 }
 ```
@@ -205,7 +230,7 @@ Success response:
 }
 ```
 
-For local files, the MCP service passes the file name as `filePath` and `"Local files"` as `repositoryFullName`. For Google Drive, it passes `"Google Drive"` and the file name.
+For local files, the MCP service passes the file name as `filePath`, `"Local files"` as `repositoryFullName`, and `sourceType` as `"local"`. For Google Drive, it passes `"Google Drive"`, the file name, `sourceType` as `"google-drive"`, and the file's Drive link when available.
 
 ### `POST /chat`
 
@@ -241,13 +266,15 @@ Success response:
     {
       "repositoryFullName": "owner/repository",
       "filePath": "docs/example.md",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/owner/repository/blob/HEAD/docs/example.md",
       "chunkIndex": 0
     }
   ]
 }
 ```
 
-The `sources` array contains document metadata only, not the retrieved text.
+The `sources` array contains document metadata only, not the retrieved text. The UI uses `sourceType`, `sourceUrl`, `filePath`, and `chunkIndex` to render verifiable citations.
 
 ## Session lifecycle
 
@@ -292,6 +319,16 @@ Chat:
 - sends retrieved documents as untrusted context in the system message;
 - streams the Ollama chat response and joins its content parts.
 
+The service applies enforceable guardrails:
+
+- ingestion text is limited to `MAX_INGEST_CHARS`;
+- queries are limited to `MAX_QUERY_CHARS`;
+- retrieved context is capped at `MAX_CONTEXT_CHARS` and marked as truncated;
+- Ollama receives bounded context-window and output-token settings;
+- streamed responses are capped at `MAX_RESPONSE_CHARS`;
+- concurrent model operations are limited by `MAX_CONCURRENT_OPERATIONS`;
+- requests that cannot obtain capacity within `CAPACITY_WAIT_SECONDS` receive `429`.
+
 `instructions.md` contains response rules and guard-rails. It is loaded from the model directory at startup. If it cannot be read, the service logs a warning and uses a fallback instruction.
 
 Keep `instructions.md` focused on response behavior. Do not place source documents or secrets in it.
@@ -311,6 +348,8 @@ The API returns:
 | Status | Meaning |
 | --- | --- |
 | `400` | Invalid JSON, non-object JSON, missing/invalid session ID, or empty content/query. |
+| `413` | Ingestion text or chat query exceeds a configured character limit. |
+| `429` | The local model is busy and could not obtain operation capacity. |
 | `499` | The client disconnected before ingestion or generation completed. |
 | `500` | Unexpected ingestion or chat failure. |
 | `504` | Embedding, retrieval, or generation exceeded `MODEL_TIMEOUT_SECONDS`. |
@@ -364,6 +403,8 @@ Dockerfile
 - **The service fails on startup**: confirm `MODEL_TIMEOUT_SECONDS` and `USER_SESSION_IDLE_TIMEOUT_SECONDS` are positive integers.
 - **Ollama connection fails**: confirm `OLLAMA_BASE_URL`, that Ollama is running, and that both configured models are installed.
 - **A request returns 400**: verify valid JSON, a 43-character session ID, and non-empty `content` or `query`.
+- **A request returns 413**: reduce the selected file/query size or raise the corresponding configured limit only if the hardware can support it.
+- **A request returns 429**: wait briefly before retrying; lower `MAX_CONCURRENT_OPERATIONS` or use a smaller model for constrained hardware.
 - **A request returns 504**: increase `MODEL_TIMEOUT_SECONDS` only if the model can complete within the available resources, and align the MCP timeout.
 - **A request returns 499**: the caller disconnected or canceled before completion.
 - **The answer says context is insufficient**: ingest text for the same session before chatting.

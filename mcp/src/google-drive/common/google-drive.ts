@@ -52,6 +52,7 @@ export type GoogleDriveFileContext = {
     id: string;
     name: string;
     mimeType: string;
+    webViewLink?: string;
     content: string;
 };
 
@@ -238,7 +239,7 @@ export async function getGoogleDriveFileContext(fileId: string): Promise<GoogleD
     if (!fileId.trim()) throw new Error('A Google Drive file ID is required.');
 
     const metadataUrl = new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`);
-    metadataUrl.searchParams.set('fields', 'id,name,mimeType');
+    metadataUrl.searchParams.set('fields', 'id,name,mimeType,webViewLink');
     const file = driveFileSchema.parse(await (await driveRequest(metadataUrl)).json());
     const isGoogleDoc = file.mimeType === 'application/vnd.google-apps.document';
     const isUploadedText = ['text/markdown', 'text/plain'].includes(file.mimeType) && /\.(md|txt)$/i.test(file.name);
@@ -255,5 +256,11 @@ export async function getGoogleDriveFileContext(fileId: string): Promise<GoogleD
     }
 
     const content = await (await driveRequest(contentUrl)).text();
-    return { id: file.id, name: file.name, mimeType: file.mimeType, content };
+    return {
+        id: file.id,
+        name: file.name,
+        mimeType: file.mimeType,
+        ...(file.webViewLink ? { webViewLink: file.webViewLink } : {}),
+        content
+    };
 }

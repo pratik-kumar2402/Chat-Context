@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ChangeEvent, DragEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import type { Token, Tokens } from 'marked'
+import type { jsPDF as JsPdf } from 'jspdf'
 import { logger } from '../../client/logger'
 import '../PdfToMarkdown/PdfToMarkdown.css'
 
@@ -22,7 +23,49 @@ function inlineText(tokens: readonly Token[]): string {
   }).join('')
 }
 
-async function createPdf(markdown: string, title: string): Promise<Blob> {
+const EMOJI_PATTERN = /(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E|\p{Emoji_Modifier})?)*)|(?:\p{Regional_Indicator}{2})|(?:[#*0-9]\uFE0F?\u20E3)/u
+
+function hasEmoji(text: string): boolean {
+  return EMOJI_PATTERN.test(text)
+}
+
+function drawTextLine(
+  document: JsPdf,
+  text: string,
+  x: number,
+  y: number,
+  fontSize: number,
+  style: 'normal' | 'bold' | 'italic' | 'bolditalic',
+  maxWidth: number,
+  lineHeight: number,
+) {
+  if (!hasEmoji(text)) {
+    document.text(text, x, y)
+    return
+  }
+
+  const scale = 2
+  const canvas = window.document.createElement('canvas')
+  canvas.width = Math.ceil(maxWidth * scale)
+  canvas.height = Math.ceil(lineHeight * scale)
+  const context = canvas.getContext('2d')
+  if (!context) {
+    document.text(text.replace(EMOJI_PATTERN, ''), x, y)
+    return
+  }
+
+  context.scale(scale, scale)
+  context.fillStyle = '#1c2f3f'
+  context.textBaseline = 'top'
+  const weight = style === 'bold' || style === 'bolditalic' ? '700' : '400'
+  const fontStyle = style === 'italic' || style === 'bolditalic' ? 'italic' : 'normal'
+  context.font = `${fontStyle} ${weight} ${fontSize * (4 / 3)}px "Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", sans-serif`
+  context.fillText(text, 0, 0, maxWidth)
+  document.addImage(canvas.toDataURL('image/png'), 'PNG', x, y - fontSize, maxWidth, lineHeight)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export async function createPdf(markdown: string, title: string): Promise<Blob> {
   const [{ lexer }, { jsPDF }] = await Promise.all([import('marked'), import('jspdf')])
   const document = new jsPDF({ unit: 'pt', format: 'a4', compress: true })
   const pageWidth = document.internal.pageSize.getWidth()
@@ -52,7 +95,7 @@ async function createPdf(markdown: string, title: string): Promise<Blob> {
     const lineHeight = fontSize * 1.45
     ensureSpace(lines.length * lineHeight)
     lines.forEach((line) => {
-      document.text(line, margin, y)
+      drawTextLine(document, line, margin, y, fontSize, style, maxWidth, lineHeight)
       y += lineHeight
     })
     y += spacingAfter
@@ -91,7 +134,7 @@ async function createPdf(markdown: string, title: string): Promise<Blob> {
         document.setFillColor(242, 245, 247)
         document.rect(margin - 6, y - 9, maxWidth + 12, codeHeight, 'F')
         codeLines.forEach((line) => {
-          document.text(line, margin, y)
+          drawTextLine(document, line, margin, y, 9, 'normal', maxWidth, 12)
           y += 12
         })
         y += 16
@@ -124,7 +167,8 @@ async function createPdf(markdown: string, title: string): Promise<Blob> {
   return document.output('blob')
 }
 
-async function createDocx(markdown: string, title: string): Promise<Blob> {
+// eslint-disable-next-line react-refresh/only-export-components
+export async function createDocx(markdown: string, title: string): Promise<Blob> {
   const [{ lexer }, docx] = await Promise.all([import('marked'), import('docx')])
   const {
     Document,

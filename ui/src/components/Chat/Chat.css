@@ -19,6 +19,11 @@
 .chat-header {
   flex: 0 0 auto;
   padding: 0.875rem 1.125rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .chat-header h2 {
@@ -31,6 +36,48 @@
   margin: 4px 0 0;
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+.conversation-export {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.conversation-export label {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.conversation-export select,
+.conversation-export button {
+  padding: 0.48rem 0.68rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.76rem;
+}
+
+.conversation-export button {
+  border-color: var(--accent);
+  background: var(--accent);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.conversation-export button:disabled,
+.conversation-export select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.conversation-export-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+  font-size: 0.76rem;
 }
 
 .chat-window {
@@ -93,10 +140,90 @@
 .message-markdown pre { padding: 0.65rem; overflow-x: auto; border-radius: 0.4rem; background: rgba(20, 48, 71, 0.1); }
 .message-markdown pre code { padding: 0; background: transparent; }
 
+.source-citations {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.source-citations-heading {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.source-citations ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1rem;
+}
+
+.source-citations li + li {
+  margin-top: 0.2rem;
+}
+
+.source-citations a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
 .message-bubble time {
   align-self: flex-end;
   color: var(--muted);
   font-size: 0.7rem;
+}
+
+.chat-composer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.prompt-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.prompt-presets-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.prompt-presets-list {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+  scrollbar-width: thin;
+}
+
+.prompt-preset {
+  flex: 0 0 auto;
+  padding: 0.42rem 0.72rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prompt-preset:hover:not(:disabled),
+.prompt-preset:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.prompt-preset:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .chat-input-row {

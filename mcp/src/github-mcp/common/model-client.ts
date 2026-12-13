@@ -50,8 +50,21 @@ async function callModel(path: string, body: Record<string, unknown>): Promise<R
     }
 }
 
-export function ingestFileContext(repositoryFullName: string, filePath: string, content: string) {
-    return callModel('/ingest', { sessionId: getRequestSessionId(), repositoryFullName, filePath, content });
+export function ingestFileContext(
+    repositoryFullName: string,
+    filePath: string,
+    content: string,
+    sourceType?: 'github' | 'google-drive' | 'local',
+    sourceUrl?: string
+) {
+    return callModel('/ingest', {
+        sessionId: getRequestSessionId(),
+        repositoryFullName,
+        filePath,
+        content,
+        ...(sourceType ? { sourceType } : {}),
+        ...(sourceUrl ? { sourceUrl } : {})
+    });
 }
 
 export function askModel(query: string) {

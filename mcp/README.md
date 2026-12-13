@@ -184,7 +184,7 @@ All tool responses are text content. JSON-producing tools encode their JSON in t
 | `list_all_github_repositories` | `{}` | Paginate all repositories visible to the authenticated user. |
 | `list_allowed_github_files` | `{ repositoryFullName }` | Recursively list `.md` and `.txt` files in `owner/repository`. |
 | `get_github_file_context` | `{ repositoryFullName, filePath }` | Decode a selected GitHub file as UTF-8 text. |
-| `ingest_github_file_context` | `{ repositoryFullName, filePath, content }` | Chunk and index GitHub text in the model service. |
+| `ingest_github_file_context` | `{ repositoryFullName, filePath, content, sourceUrl? }` | Chunk and index GitHub text and optional source link in the model service. |
 | `ingest_local_file_context` | `{ fileName, content }` | Index browser-selected local Markdown/text content. |
 | `ask_local_model` | `{ query }` | Retrieve relevant indexed context and ask the model. |
 | `google_drive_authenticate` | `{}` | Create a read-only Google authorization URL. |
@@ -193,6 +193,7 @@ All tool responses are text content. JSON-producing tools encode their JSON in t
 | `google_drive_disconnect` | `{}` | Clear the current session's Google tokens. |
 | `list_google_drive_files` | `{}` | List Google Docs and uploaded `.md`/`.txt` files. |
 | `get_google_drive_file_context` | `{ fileId }` | Export/read a selected Drive file as text. |
+| `ingest_google_drive_file_context` | `{ fileName, content, sourceUrl? }` | Chunk and index Google Drive text and optional source link. |
 | `ingest_google_drive_file_context` | `{ fileName, content }` | Chunk and index Drive text in the model service. |
 
 GitHub file listing and retrieval use Octokit. GitHub OAuth token exchange calls GitHub's OAuth endpoint directly.

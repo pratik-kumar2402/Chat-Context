@@ -122,7 +122,7 @@ function PdfToMarkdown({ format }: PdfToMarkdownProps) {
         import('pdfjs-dist'),
         import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
       ])
-      GlobalWorkerOptions.workerSrc = pdfWorker.default
+      GlobalWorkerOptions.workerSrc = `${pdfWorker.default}?v=pdfjs-6.5.438`
 
       const data = new Uint8Array(await file.arrayBuffer())
       loadingTask = getDocument({ data })

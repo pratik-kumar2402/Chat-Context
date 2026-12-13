@@ -6,13 +6,15 @@ const githubFileContentSchema = z.object({
     path: z.string(),
     sha: z.string(),
     encoding: z.literal('base64'),
-    content: z.string()
+    content: z.string(),
+    html_url: z.string().optional()
 });
 
 export type GitHubFileContext = {
     name: string;
     path: string;
     repositoryFullName: string;
+    html_url?: string;
     content: string;
 };
 
@@ -37,6 +39,7 @@ export async function getGitHubFileContext(repositoryFullName: string, filePath:
         name: file.name,
         path: file.path,
         repositoryFullName,
+        ...(file.html_url ? { html_url: file.html_url } : {}),
         content: Buffer.from(file.content.replace(/\s/g, ''), 'base64').toString('utf8')
     };
 }

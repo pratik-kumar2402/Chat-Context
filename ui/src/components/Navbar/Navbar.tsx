@@ -1,13 +1,12 @@
 import './Navbar.css'
 import { HOMEPAGE_URL } from '../../client/clients/mcp-config'
+import type { WorkspaceMode } from '../../types/workspace'
 
 type NavbarProps = {
   isDarkMode: boolean
   onToggleTheme: () => void
-  workspaceMode: 'chat' | 'pdf-to-markdown' | 'markdown-to-pdf' | 'docx-to-markdown' | 'markdown-to-docx'
-  onWorkspaceModeChange: (
-    mode: 'chat' | 'pdf-to-markdown' | 'markdown-to-pdf' | 'docx-to-markdown' | 'markdown-to-docx',
-  ) => void
+  workspaceMode: WorkspaceMode
+  onWorkspaceModeChange: (mode: WorkspaceMode) => void
 }
 
 function Navbar({ isDarkMode, onToggleTheme, workspaceMode, onWorkspaceModeChange }: NavbarProps) {
@@ -25,7 +24,8 @@ function Navbar({ isDarkMode, onToggleTheme, workspaceMode, onWorkspaceModeChang
           onChange={(event) => {
             const mode = event.target.value
             if (
-              mode === 'chat'
+              mode === 'welcome'
+              || mode === 'chat'
               || mode === 'pdf-to-markdown'
               || mode === 'markdown-to-pdf'
               || mode === 'docx-to-markdown'
@@ -35,6 +35,7 @@ function Navbar({ isDarkMode, onToggleTheme, workspaceMode, onWorkspaceModeChang
             }
           }}
         >
+          <option value="welcome">Welcome</option>
           <option value="chat">Context Chat</option>
           <option value="pdf-to-markdown">PDF to Markdown</option>
           <option value="markdown-to-pdf">Markdown to PDF</option>

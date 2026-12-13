@@ -140,6 +140,14 @@ The model service reads `model/.env`:
 | `MODEL_PORT` | `8000` | Model API port. |
 | `MODEL_TIMEOUT_SECONDS` | `180` | Positive operation timeout. |
 | `USER_SESSION_IDLE_TIMEOUT_SECONDS` | `3600` | Session/vector-store inactivity timeout. |
+| `MAX_INGEST_CHARS` | `100000` | Maximum text characters accepted in one ingestion request. |
+| `MAX_QUERY_CHARS` | `4000` | Maximum chat-query characters. |
+| `MAX_CONTEXT_CHARS` | `12000` | Maximum retrieved-context characters sent to Ollama. |
+| `MAX_RESPONSE_CHARS` | `4096` | Maximum streamed response characters accepted from Ollama. |
+| `MAX_RESPONSE_TOKENS` | `512` | Ollama output-token limit. |
+| `OLLAMA_CONTEXT_WINDOW` | `4096` | Ollama context-window size. |
+| `MAX_CONCURRENT_OPERATIONS` | `1` | Maximum concurrent model operations for low-end hardware. |
+| `CAPACITY_WAIT_SECONDS` | `1` | Capacity queue wait before a request receives `429`. |
 | `UI_ORIGIN` | `http://localhost:5173` | Allowed browser CORS origin. |
 | `APP_ENV` | `dev` | Logging level. |
 

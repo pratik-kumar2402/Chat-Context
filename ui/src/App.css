@@ -106,6 +106,17 @@ body {
   min-height: 0;
 }
 
+.welcome-workspace {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.welcome-workspace[hidden] {
+  display: none;
+}
+
 .workspace-grid[hidden],
 .pdf-workspace[hidden] {
   display: none;

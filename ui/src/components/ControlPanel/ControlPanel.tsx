@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createGitHubMcpClient, createGoogleDriveMcpClient } from '../../client/client'
 import { disconnectOAuth, getOAuthStatus, startOAuth } from '../../client/oauth-client'
 import { logger } from '../../client/logger'
@@ -8,6 +8,7 @@ import { getOAuthCallbackProvider } from '../../client/clients/mcp-config'
 import './ControlPanel.css'
 
 type Source = 'github' | 'google-drive' | 'local'
+type ConnectionAction = 'connecting' | 'disconnecting'
 
 type ControlPanelProps = {
   onRetrievalChange: (isRetrieving: boolean) => void
@@ -19,7 +20,8 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
   const [source, setSource] = useState<Source>(() =>
     getOAuthCallbackProvider() === 'google' ? 'google-drive' : 'github',
   )
-  const [isConnecting, setIsConnecting] = useState(false)
+  const [connectionAction, setConnectionAction] = useState<ConnectionAction | null>(null)
+  const connectionActionRef = useRef<ConnectionAction | null>(null)
   const [isGitHubConnected, setIsGitHubConnected] = useState(false)
   const [isGoogleDriveConnected, setIsGoogleDriveConnected] = useState(false)
   const [isCheckingGitHubConnection, setIsCheckingGitHubConnection] = useState(true)
@@ -36,6 +38,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
   const [isLoadingDriveFiles, setIsLoadingDriveFiles] = useState(false)
   const [localFiles, setLocalFiles] = useState<File[]>([])
   const [isRetrieving, setIsRetrieving] = useState(false)
+  const isRetrievingRef = useRef(false)
   const [retrievalStatus, setRetrievalStatus] = useState('')
 
   const isConnected = source === 'github'
@@ -88,7 +91,10 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
   }, [])
 
   const handleConnect = async () => {
-    setIsConnecting(true)
+    if (connectionActionRef.current) return
+
+    connectionActionRef.current = 'connecting'
+    setConnectionAction('connecting')
     setConnectionError('')
     onAuthenticationErrorClear()
     try {
@@ -102,12 +108,16 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
     } catch (error) {
       logger.error(`${source} connect action failed`, error)
       setConnectionError(error instanceof Error ? error.message : `Unable to connect ${source}.`)
-      setIsConnecting(false)
+      connectionActionRef.current = null
+      setConnectionAction(null)
     }
   }
 
   const handleDisconnect = async () => {
-    setIsConnecting(true)
+    if (connectionActionRef.current) return
+
+    connectionActionRef.current = 'disconnecting'
+    setConnectionAction('disconnecting')
     setConnectionError('')
     try {
       if (source === 'github') {
@@ -129,7 +139,8 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
       logger.error(`${source} disconnect action failed`, error)
       setConnectionError(error instanceof Error ? error.message : `Unable to disconnect ${source}.`)
     } finally {
-      setIsConnecting(false)
+      connectionActionRef.current = null
+      setConnectionAction(null)
     }
   }
 
@@ -209,8 +220,9 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
       : source === 'google-drive'
         ? Boolean(selectedDriveFile)
         : localFiles.length > 0
-    if (!hasSelection || isRetrieving) return
+    if (!hasSelection || isRetrievingRef.current) return
 
+    isRetrievingRef.current = true
     setIsRetrieving(true)
     onRetrievalChange(true)
     setConnectionError('')
@@ -222,7 +234,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
         const mcpClient = await createGitHubMcpClient()
         try {
           const context = await mcpClient.getFileContext(selectedRepository, selectedFile)
-          await mcpClient.ingestFileContext(selectedRepository, selectedFile, context.content)
+          await mcpClient.ingestFileContext(selectedRepository, selectedFile, context.content, context.html_url)
         } finally {
           await mcpClient.close()
         }
@@ -230,7 +242,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
         const mcpClient = await createGoogleDriveMcpClient()
         try {
           const context = await mcpClient.getFileContext(selectedDriveFile)
-          await mcpClient.ingestFileContext(context.name, context.content)
+          await mcpClient.ingestFileContext(context.name, context.content, context.webViewLink)
         } finally {
           await mcpClient.close()
         }
@@ -263,6 +275,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
       logger.error('Retrieve action failed', error)
       setConnectionError(error instanceof Error ? error.message : 'Unable to retrieve the selected file.')
     } finally {
+      isRetrievingRef.current = false
       setIsRetrieving(false)
       onRetrievalChange(false)
     }
@@ -279,7 +292,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
       <div className="control-fields">
         <label className="control-field">
           <span>Source</span>
-          <select value={source} onChange={(event) => {
+          <select value={source} disabled={connectionAction !== null || isRetrieving} onChange={(event) => {
             const nextSource = event.target.value
             setSource(nextSource === 'google-drive' || nextSource === 'local' ? nextSource : 'github')
             setConnectionError('')
@@ -294,11 +307,11 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
           className="control-button primary"
           type="button"
           onClick={() => void (isConnected ? handleDisconnect() : handleConnect())}
-          disabled={isConnecting || isCheckingConnection}
+          disabled={connectionAction !== null || isCheckingConnection}
         >
-          <span aria-hidden="true">{isConnected ? '↙' : '↗'}</span>
-          {isConnecting
-            ? (isConnected ? 'Disconnecting...' : 'Connecting...')
+          <span aria-hidden="true">{connectionAction === 'disconnecting' || isConnected ? '↙' : '↗'}</span>
+          {connectionAction
+            ? (connectionAction === 'disconnecting' ? 'Disconnecting...' : 'Connecting...')
             : `${isConnected ? 'Disconnect from' : 'Connect to'} ${source === 'github' ? 'GitHub' : 'Google Drive'}`}
         </button>}
         {source === 'github' ? (
@@ -309,7 +322,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
                 value={selectedRepository}
                 onFocus={() => void loadRepositories()}
                 onChange={(event) => void handleRepositoryChange(event.target.value)}
-                disabled={!isConnected || isCheckingConnection || isLoadingRepositories}
+                disabled={!isConnected || isCheckingConnection || isLoadingRepositories || isRetrieving}
               >
                 <option value="">{isLoadingRepositories ? 'Loading repositories...' : 'Select a repository'}</option>
                 {repositories.map((repository) => (
@@ -322,7 +335,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
               <select
                 value={selectedFile}
                 onChange={(event) => setSelectedFile(event.target.value)}
-                disabled={!isConnected || !selectedRepository || isLoadingFiles}
+                disabled={!isConnected || !selectedRepository || isLoadingFiles || isRetrieving}
               >
                 <option value="">{isLoadingFiles ? 'Loading files...' : 'Select a .md or .txt file'}</option>
                 {allowedFiles.map((file) => (
@@ -338,7 +351,7 @@ function ControlPanel({ onRetrievalChange, authenticationError, onAuthentication
               value={selectedDriveFile}
               onFocus={() => void loadDriveFiles()}
               onChange={(event) => setSelectedDriveFile(event.target.value)}
-              disabled={!isConnected || isCheckingConnection || isLoadingDriveFiles}
+              disabled={!isConnected || isCheckingConnection || isLoadingDriveFiles || isRetrieving}
             >
               <option value="">{isLoadingDriveFiles ? 'Loading files...' : 'Select a Google Doc, .md, or .txt file'}</option>
               {driveFiles.map((file) => (

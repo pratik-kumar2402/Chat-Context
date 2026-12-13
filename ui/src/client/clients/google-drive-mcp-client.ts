@@ -13,6 +13,7 @@ export type GoogleDriveFileContext = {
   id: string
   name: string
   mimeType: string
+  webViewLink?: string
   content: string
 }
 
@@ -31,8 +32,12 @@ export class GoogleDriveMcpClient extends BaseMcpClient {
     return this.parseTextResult<GoogleDriveFileContext>(result.content)
   }
 
-  async ingestFileContext(fileName: string, content: string) {
-    const result = await this.callTool('ingest_google_drive_file_context', { fileName, content })
+  async ingestFileContext(fileName: string, content: string, sourceUrl?: string) {
+    const result = await this.callTool('ingest_google_drive_file_context', {
+      fileName,
+      content,
+      ...(sourceUrl ? { sourceUrl } : {}),
+    })
     return this.parseTextResult<{ status: string; chunks: number; filePath: string }>(result.content)
   }
 

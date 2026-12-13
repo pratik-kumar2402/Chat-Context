@@ -141,11 +141,21 @@ export const createGitHubMcpServer = async () => {
         'ingest_github_file_context',
         {
             description: 'Chunk and index GitHub file context in the local vector store.',
-            inputSchema: z.object({ repositoryFullName: z.string(), filePath: z.string(), content: z.string() })
+            inputSchema: z.object({
+                repositoryFullName: z.string(),
+                filePath: z.string(),
+                content: z.string(),
+                sourceUrl: z.string().optional()
+            })
         },
-        async ({ repositoryFullName, filePath, content }) => {
+        async ({ repositoryFullName, filePath, content, sourceUrl }) => {
             try {
-                return { content: [{ type: 'text', text: JSON.stringify(await ingestGitHubFileContext(repositoryFullName, filePath, content)) }] };
+                return {
+                    content: [{
+                        type: 'text',
+                        text: JSON.stringify(await ingestGitHubFileContext(repositoryFullName, filePath, content, sourceUrl))
+                    }]
+                };
             } catch (error) {
                 return toolFailure('GitHub file ingestion', error, 'Unable to ingest GitHub file context.');
             }
@@ -166,7 +176,7 @@ export const createGitHubMcpServer = async () => {
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify(await ingestFileContext('Local files', fileName, content))
+                        text: JSON.stringify(await ingestFileContext('Local files', fileName, content, 'local'))
                     }]
                 };
             } catch (error) {
@@ -272,14 +282,20 @@ export const createGitHubMcpServer = async () => {
         'ingest_google_drive_file_context',
         {
             description: 'Chunk and index Google Drive file context in the local vector store.',
-            inputSchema: z.object({ fileName: z.string(), content: z.string() })
+            inputSchema: z.object({ fileName: z.string(), content: z.string(), sourceUrl: z.string().optional() })
         },
-        async ({ fileName, content }) => {
+        async ({ fileName, content, sourceUrl }) => {
             try {
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify(await ingestFileContext('Google Drive', fileName, content))
+                        text: JSON.stringify(await ingestFileContext(
+                            'Google Drive',
+                            fileName,
+                            content,
+                            'google-drive',
+                            sourceUrl
+                        ))
                     }]
                 };
             } catch (error) {

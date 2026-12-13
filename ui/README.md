@@ -140,7 +140,11 @@ Vite variables are baked into the static bundle during `npm run build`. Rebuild 
 
 ## Context Chat workflow
 
-The default workspace is **Context Chat**. The source selector offers GitHub, Google Drive, and Local.
+The first view is a **Welcome** page with tiles for each available workspace. The navigation dropdown also offers **Welcome**, **Context Chat**, **PDF to Markdown**, **Markdown to PDF**, **DOCX to Markdown**, and **Markdown to DOCX**.
+
+OAuth callback pages return directly to **Context Chat** so the completed connection is visible.
+
+In Context Chat, the source selector offers GitHub, Google Drive, and Local.
 
 ### GitHub
 
@@ -192,6 +196,7 @@ After retrieval:
 - enter a question and click **Send**;
 - the UI calls `ask_local_model` through MCP;
 - model responses are rendered as Markdown;
+- conversations can be downloaded as Markdown, JSON, PDF, or DOCX;
 - chat input and Send are disabled while retrieval or a model request is in progress.
 
 The chat panel displays browser-local messages only. It does not persist conversation history in the UI; conversation history is maintained by the model service for the browser session.
@@ -250,6 +255,7 @@ Select **Markdown to PDF**, then choose or drop a `.md` or `.markdown` file.
 
 - headings, paragraphs, lists, tables, code blocks, blockquotes, horizontal rules, and HTML text are rendered;
 - the generated PDF uses A4 pages and Helvetica/Courier fonts;
+- lines containing emoji use the browser's system emoji font so emoji glyphs are preserved;
 - the source is previewed as Markdown;
 - the result downloads as `.pdf`.
 
